@@ -4074,12 +4074,10 @@ describe('the resolver of Apex', () => {
       'caller#method:m(boolean) 8:42 reads CustomField:invoice__c.status__c probable',
       'caller#method:m(boolean) 8:67 reads CustomObject:invoice__c probable',
       // A flag the method assigns says nothing, and nor does one the call does not know: the whole query of the
-      // account and of the invoice is read as a list of fields too, which names an object that is not known.
+      // account and of the invoice stands as a list of fields too, in a text that is no query and names nothing else.
       'caller#method:m(boolean) 9:42 reads CustomField:account.name probable',
-      'caller#method:m(boolean) 9:42 reads CustomObject:account possible',
       'caller#method:m(boolean) 9:69 reads CustomObject:account probable',
       'caller#method:m(boolean) 10:42 reads CustomField:invoice__c.status__c probable',
-      'caller#method:m(boolean) 10:42 reads CustomObject:invoice__c possible',
       'caller#method:m(boolean) 10:71 reads CustomObject:invoice__c probable',
       // A query the method runs, which each call reads again with the flag it gives.
       'caller#method:m(boolean) 11:15 reads CustomField:invoice__c.amount__c probable',
@@ -4089,7 +4087,6 @@ describe('the resolver of Apex', () => {
       // A method that hands a flag it is handed on and puts the text into a query of its own reads both ways, whatever
       // its calls give: the flag is no part of the text, so the calls do not read the query again.
       'caller#method:n(boolean) 16:42 reads CustomField:invoice__c.status__c probable',
-      'caller#method:n(boolean) 16:42 reads CustomObject:invoice__c possible',
       'caller#method:n(boolean) 16:68 reads CustomObject:invoice__c probable',
     ]);
   });

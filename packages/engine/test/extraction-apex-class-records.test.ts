@@ -25,7 +25,7 @@ describe('a record that a variable of a class holds', () => {
         "void run() { one.get(field); one.get('Id'); }",
         "static void go(Swatch__c first, Tile__c second) { new Sorter(first, 'Red__c').run(); new Sorter(second, 'Brim__c').run(); }",
       ),
-    ).toEqual({ run: ['swatch.red', 'tile.brim'] });
+    ).toEqual({ go: ['swatch.red', 'tile.brim'] });
   });
 
   it('is what the member itself gives it, and else what every member gives it', () => {
@@ -50,7 +50,7 @@ describe('a record that a variable of a class holds', () => {
         "class Cold extends Checker { Boolean check() { return event.get('Red__c') == null; } }",
         'static void go(Swatch__c one) { new Cold().evaluate(one); }',
       ),
-    ).toEqual({ inner: ['swatch.red'] });
+    ).toEqual({ go: ['swatch.red'] });
   });
 
   it('is of the class whose constructor hands it on', () => {
@@ -61,7 +61,7 @@ describe('a record that a variable of a class holds', () => {
         "class Warm extends Checker { Warm(Tile__c one) { super(one); } void run() { one.get('Brim__c'); } }",
         'static void go(Swatch__c first, Tile__c second) { new Cold(first).run(); new Warm(second).run(); }',
       ),
-    ).toEqual({ inner: ['swatch.red', 'tile.brim'] });
+    ).toEqual({ go: ['swatch.red', 'tile.brim'] });
   });
 
   it('is not known where no code gives it one, or one of an object that is not known', () => {
@@ -82,7 +82,7 @@ describe('a record that a variable of a class holds', () => {
         "void run() { if (one instanceof Tile__c) { one.get('Brim__c'); } else { one.get('Red__c'); } }",
         'static void go(Tile__c first, Swatch__c second) { Sorter some = new Sorter(); some.one = first; some.run(); Sorter other = new Sorter(); other.one = second; other.run(); }',
       ),
-    ).toEqual({ run: ['swatch.red', 'tile.brim'] });
+    ).toEqual({ go: ['swatch.red', 'tile.brim'] });
   });
 });
 
@@ -176,7 +176,7 @@ describe('a token or a describe that a variable of a class holds', () => {
         "void run() { Database.query('SELECT Red__c FROM ' + kind); kind.getDescribe().fields.getMap().get('Blue__c'); described.fields.getMap().get('Brim__c'); }",
         'static void go() { new Sorter(Swatch__c.SObjectType).run(); }',
       ),
-    ).toEqual({ ctor: ['tile'], run: ['swatch', 'swatch.blue', 'swatch.red', 'tile.brim'] });
+    ).toEqual({ ctor: ['tile'], go: ['swatch', 'swatch.blue', 'swatch.red', 'tile.brim'] });
   });
 
   it('is, of a map of fields, of the object whose fields a method puts there', () => {

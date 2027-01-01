@@ -780,7 +780,7 @@ describe('a text that a loop makes', () => {
   it('gives a warning where only a query that cannot be read holds the name', () => {
     const analysis = analysisOf(reader, [
       `void go(Swatch__c s) { String q = 'SELECT Id FROM Swatch__c'; for (Integer i = 0; i < 3; i++) { if (i != 1) Database.query(q); if (i == 0) q += ' WHERE'; else q += ' Red__c = null'; } }`,
-      `void end(Swatch__c s) { String q = 'SELECT Id'; for (Integer i = 0; i < 3; i++) { if (i != 1) ${query('q')} if (i == 0) q += ', Red__c,'; else q = q.removeEnd(','); } }`,
+      `void end(Swatch__c s) { String q = 'SELECT Id'; for (Integer i = 0; i < 3; i++) { if (i != 1) ${query('q')} if (i == 0) q += ', Red__c)'; else q = q.removeEnd(')'); } }`,
     ]);
     expect(analysis.issues.map((issue) => `${issue.code} ${/line \d+/.exec(issue.message)?.[0] ?? ''}`)).toEqual([
       'PATH_NOT_FOLLOWED line 2',

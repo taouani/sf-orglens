@@ -150,7 +150,7 @@ describe('a text of Apex', () => {
     const [own] = placedAt([[...OWN, ...red]], place);
     expect(ownIn(own ?? [])).toMatchObject({ at: place });
     // It is no part that is not known.
-    expect(holePlaces([own ?? []])).toEqual({ args: [], others: [] });
+    expect(holePlaces([own ?? []])).toEqual({ args: [], held: [], others: [] });
   });
 
   it('stands at the argument where a call gives what the same call gave back (decision record 0232)', () => {

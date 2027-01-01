@@ -147,7 +147,7 @@ describe('a query that a method and its call write together', () => {
         ]),
       ).toEqual({ use: [NOT_KNOWN, 'blue', 'grey'], any: ['green', 'red'] });
     }
-    // Of a text that no one can read, the call says so, and of the other what the method does not.
+    // Of a text that no one can read, the call says so at what it gives, and of the other what the method does not.
     const none = "'SELECT Grey__c FROM Swatch__c WHERE ' + p";
     for (const [one, other] of [
       [not, none],
@@ -158,7 +158,13 @@ describe('a query that a method and its call write together', () => {
         'Database.query(query); }',
         "void any(Boolean first) { use(first, '='); }",
       ];
-      expect(fieldsReadBy(reader, members)).toEqual({ use: [NOT_KNOWN, 'grey'], any: [NOT_KNOWN, 'green', 'red'] });
+      expect(fieldsReadBy(reader, members)).toEqual({ use: [NOT_KNOWN, 'grey'], any: ['green', 'red'] });
+      expect(analysisOf(reader, members).issues).toContainEqual(
+        expect.objectContaining({
+          code: 'PATH_NOT_FOLLOWED',
+          details: expect.objectContaining({ line: 4 }) as Record<string, unknown>,
+        }),
+      );
     }
   });
 

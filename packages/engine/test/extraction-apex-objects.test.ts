@@ -30,10 +30,14 @@ const NO_RULES = 'private List<Tint_Rule__mdt> rules = new List<Tint_Rule__mdt>(
 
 describe('a list of records that a class declares and that other code fills', () => {
   it('is that of the code that fills it through an object, its list by another name or what a method gives back', () => {
+    const made = (rules: string, give: string): Record<string, string[]> => {
+      const make = `static Sorter make() { Sorter one = new Sorter(); ${give} return one; }`;
+      return namedBy([rules, make, 'static void go() { make().run(); }', RUN_RULES]);
+    };
+    expect(made('private List<Tint_Rule__mdt> rules;', `one.rules = ${EVERY_RULE};`)).toEqual({ go: BOTH });
+    // Nothing says which object a member gives something by its list itself: so the class says it of any.
+    expect(made(NO_RULES, `one.rules.addAll(${EVERY_RULE});`)).toEqual({ go: BOTH, run: BOTH });
     const run = (...members: readonly string[]): string[] | undefined => namedBy([...members, RUN_RULES])['run'];
-    const make = (give: string): string => `static Sorter make() { Sorter one = new Sorter(); ${give} return one; }`;
-    expect(run('private List<Tint_Rule__mdt> rules;', make(`one.rules = ${EVERY_RULE};`))).toEqual(BOTH);
-    expect(run(NO_RULES, make(`one.rules.addAll(${EVERY_RULE});`))).toEqual(BOTH);
     expect(run(NO_RULES, `void load() { List<Tint_Rule__mdt> own = rules; own.addAll(${EVERY_RULE}); }`)).toEqual(BOTH);
     const give = `List<Tint_Rule__mdt> all() { return rules; } void load() { all().addAll(${EVERY_RULE}); }`;
     expect(run(NO_RULES, give)).toEqual(BOTH);
@@ -90,7 +94,7 @@ describe('a list of a class that a class that extends it fills', () => {
     const spool = ['public class Spool extends Reel {', "public Spool() { of('Swatch__c'); add('Red__c'); }", '}'];
     const go =
       "void go() { Reel one = new Reel(); one.of('Tile__c'); one.add('Brim__c'); one.run(); new Spool().run(); }";
-    expect(namedBy([go], { Reel: reel, Spool: spool })).toEqual({ run: BOTH });
+    expect(namedBy([go], { Reel: reel, Spool: spool })).toEqual({ go: BOTH });
   });
 });
 
@@ -106,7 +110,7 @@ describe('a name that an object is given beside its object', () => {
       `void turn() { ${chooses} }`,
       `void run() { ${query} }`,
     );
-    expect(namedBy([early, "void go() { new Kept('Swatch__c').run(); }"])['inner']).toContain('swatch.blue');
+    expect(namedBy([early, "void go() { new Kept('Swatch__c').run(); }"])['go']).toContain('swatch.blue');
     // The method runs on an object that is not the one whose name stands in the text.
     const key = "String key() { return object == 'Swatch__c' ? 'Red__c' : 'Blue__c'; }";
     const handed = kept(
@@ -115,7 +119,7 @@ describe('a name that an object is given beside its object', () => {
       `void run(Kept other) { field = other.key(); ${query} }`,
     );
     const go = "void go() { new Kept('Swatch__c').run(new Kept('Tile__c')); }";
-    expect(namedBy([handed, go])['inner']).toContain('swatch.blue');
+    expect(namedBy([handed, go])['go']).toContain('swatch.blue');
   });
 
   it('is none that only a test gives the class', () => {
@@ -166,7 +170,7 @@ describe('an object that a constructor is given, beside a list that it fills wit
       ];
       for (const reel of [ofNames, ofRecords])
         expect(namedBy([`void go() { ${go} }`], { Reel: ['public class Reel {', ...reel, '}'] }, RULES)).toEqual({
-          run: BOTH,
+          go: BOTH,
         });
     }
   });
@@ -184,8 +188,8 @@ describe('a method that several members run on objects of their own', () => {
   const named = (...sorter: readonly string[]): Record<string, string[]> => namedBy(sorter, { Reel: REEL });
   const TILES = "void tiles() { new Reel().of('Tile__c').run(); }";
 
-  it('names what the objects hold that it runs on', () => {
-    const each = { show: ['swatch'], run: ['tile'] };
+  it('is read at each of them, with what the object of the member holds', () => {
+    const each = { one: ['swatch'], tiles: ['tile'] };
     expect(named("void one() { new Reel().of('Swatch__c').show(); }", TILES)).toEqual(each);
     expect(named("void one() { Reel own = new Reel(); own.of('Swatch__c'); own.show(); }", TILES)).toEqual(each);
     expect(named("Reel own = new Reel().of('Swatch__c');", 'void one() { own.show(); }', TILES)).toEqual(each);
@@ -193,13 +197,13 @@ describe('a method that several members run on objects of their own', () => {
     expect(named(make, 'void one() { make().show(); }', TILES)).toEqual(each);
   });
 
-  it('names what the objects hold that a method of the class runs on, which calls it', () => {
+  it('is read so where a method of the class calls it, which the members run', () => {
     const reel = [...REEL.slice(0, -1), 'public void go() { show(); }', '}'];
     const go = "void one() { new Reel().of('Swatch__c').go(); }";
-    expect(namedBy([go, TILES], { Reel: reel })).toEqual({ show: ['swatch'], run: ['tile'] });
-    // Nothing says on which objects a page or other code runs a public method that no code of the snapshot calls.
+    expect(namedBy([go, TILES], { Reel: reel })).toEqual({ one: ['swatch'], tiles: ['tile'] });
+    // No code of the snapshot runs the public method, and no page names the class: it says nothing of the objects.
     const direct = "void one() { new Reel().of('Swatch__c').show(); }";
-    expect(namedBy([direct, TILES], { Reel: reel })).toEqual({ show: ['swatch', 'tile'], run: ['tile'] });
+    expect(namedBy([direct, TILES], { Reel: reel })).toEqual({ one: ['swatch'], tiles: ['tile'] });
   });
 
   it('names what every object holds where the language runs it itself, as toString', () => {
@@ -207,12 +211,13 @@ describe('a method that several members run on objects of their own', () => {
     const one = "void one() { new Reel().of('Swatch__c').toString(); }";
     for (const text of ["'' + own", 'String.valueOf(own)']) {
       const two = `void two() { Reel own = new Reel().of('Tile__c'); String text = ${text}; }`;
-      expect(namedBy([one, two], { Reel: reel })).toMatchObject({ show: ['swatch', 'tile'] });
+      expect(namedBy([one, two], { Reel: reel })).toEqual({ one: ['swatch'], show: ['tile'] });
     }
   });
 
-  it('names what any object holds where the code runs it on one that is not known', () => {
-    const any = { show: ['swatch', 'tile'], run: ['tile'] };
+  it('names what the other objects hold where the code runs it on one that is not known', () => {
+    // The object of `tiles` is none of them: the member that makes it keeps it to itself.
+    const any = { show: ['swatch'], tiles: ['tile'] };
     const use = 'static void use(Reel other) { other.show(); }';
     expect(named("void one() { use(new Reel().of('Swatch__c')); }", use, TILES)).toEqual(any);
     const either =
@@ -236,7 +241,7 @@ describe('a method that several members run on objects of their own', () => {
     const reds = ['public class Reds extends Watch {', 'protected override Object give() { return read(); }', '}'];
     const none = ['public class Filler extends Watch {', 'protected override Object give() { return null; }', '}'];
     const go = 'void go() { new Reds().start(new Swatch__c()); new Filler().start(new Tile__c()); }';
-    expect(namedBy([go], { Watch: watch, Reds: reds, Filler: none })).toEqual({ read: ['swatch.red'] });
+    expect(namedBy([go], { Watch: watch, Reds: reds, Filler: none })).toEqual({ go: ['swatch.red'] });
   });
 });
 
@@ -263,17 +268,19 @@ describe('what an object is given of what another one holds', () => {
       "new Reel('Tile__c').copy().run();",
       "Reel own = new Reel('Tile__c'); new Reel(own.name()).run();",
       "Reel own = new Reel('Tile__c'); new Reel(own.object).run();",
-      "Reel own = new Reel('Tile__c'); Reel other = new Reel(''); other.take(own); other.run();",
       "Reel own = new Reel('Tile__c'); Reel other = new Reel(''); other.object = own.object; other.run();",
     ])
-      expect(named(RED, `void two() { ${two} }`), two).toMatchObject({ run: ['swatch', 'tile'] });
-    expect(named("void two() { new Reel('Tile__c').copy().run(); }")).toMatchObject({ run: ['tile'] });
+      expect(named(RED, `void two() { ${two} }`), two).toMatchObject({ one: ['swatch'], two: ['tile'] });
+    // What the object that a method is handed holds is not followed in the method: it can be any of its class.
+    const takes = "Reel own = new Reel('Tile__c'); Reel other = new Reel(''); other.take(own); other.run();";
+    expect(named(RED, `void two() { ${takes} }`)).toMatchObject({ one: ['swatch'], two: ['swatch', 'tile'] });
+    expect(named("void two() { new Reel('Tile__c').copy().run(); }")).toMatchObject({ two: ['tile'] });
   });
 
   it('goes with what that object is given beside it', () => {
     const one = "void one() { new Reel('Swatch__c').with('Red__c').show(); }";
     const two = "void two() { new Reel('Tile__c').with('Brim__c').show(); }";
-    expect(named(one, two)).toMatchObject({ show: BOTH });
+    expect(named(one, two)).toMatchObject({ one: SWATCH, two: TILE });
   });
 
   it('is named where an object of another class hands on what a method of it is given', () => {
@@ -295,8 +302,8 @@ describe('what an object is given of what another one holds', () => {
     const classes = { Reel: REEL, Spool: spool, Tone: tone };
     const other = "void two() { new Reel('Tile__c').run(); new Tone().of('Tile__c').ask(); }";
     expect(namedBy(["void one() { new Spool('Swatch__c').go(); }", other], classes)).toMatchObject({
-      run: ['swatch', 'tile'],
-      ask: ['swatch', 'tile'],
+      go: ['swatch', 'tile'],
+      two: ['tile'],
     });
     // The object is made, given its text and used in one statement, by a method that a third class calls.
     const kept = [
@@ -308,8 +315,9 @@ describe('what an object is given of what another one holds', () => {
       '}',
     ];
     const find = "void find(String word) { Kept own = new Kept('Swatch__c'); own.find(word); own.go(); }";
-    expect(namedBy([find, 'void one(String word) { find(word); }'], { Tone: tone, Kept: kept })).toMatchObject({
-      ask: ['! ?', 'swatch'],
+    expect(namedBy([find, 'void one(String word) { find(word); }'], { Tone: tone, Kept: kept })).toEqual({
+      find: ['swatch'],
+      one: ['! ?'],
     });
   });
 });
@@ -328,7 +336,7 @@ describe('the object and the field that an object of a class takes from one reco
   const runOf = (code: string, classes: Readonly<Record<string, readonly string[]>>): string[] | undefined => {
     const go = `void go() { for (Tint_Rule__mdt rule : ${EVERY_RULE}) { ${code} } }`;
     const members = ['public static String same(String name) { return name; }', go];
-    return namedByText(reader, members, undefined, {}, classes, { Swatch__c: FIELDS, Tile__c: FIELDS })['run'];
+    return namedByText(reader, members, undefined, {}, classes, { Swatch__c: FIELDS, Tile__c: FIELDS })['go'];
   };
 
   it('stay together where a method of the object changes it', () => {
@@ -368,7 +376,7 @@ describe('the object and the field that an object of a class takes from one reco
       "new Reel('Swatch__c', 'Red__c').with('Blue__c').copy().run();",
       "Reel one = new Reel('Swatch__c', 'Red__c'); Reel two = new Reel(one.object, 'Blue__c'); new Reel(two.object, two.aim).run();",
     ])
-      expect(namedBy(members(code), { Reel: again })['run'], code).toEqual(
+      expect(namedBy(members(code), { Reel: again })['go'], code).toEqual(
         expect.arrayContaining(['swatch', 'swatch.blue']),
       );
   });
@@ -702,7 +710,9 @@ describe('a value that a member gives a variable of its class', () => {
     const own = 'public String object;';
     const one = 'public static final Sorter ONE = new Sorter();';
     const go = `void go() { ${RED} Tone.take(); ${ASK} }`;
-    expect(goOf([own, one, go], tone(`public static void take() { Sorter.ONE.${BLUE} }`))).toEqual(EITHER);
+    const ofOne = tone(`public static void take() { Sorter.ONE.${BLUE} }`);
+    expect(namedBy([own, one, go, 'static void on() { ONE.go(); }'], ofOne)).toMatchObject({ on: EITHER });
+    expect(namedBy([own, one, go, 'static void on() { new Sorter().go(); }'], ofOne)).toMatchObject({ on: ALONE });
     const take = tone(`public static void take(Sorter own) { own.${BLUE} }`);
     for (const handed of ['Sorter me = this; Tone.take(me);', 'Tone.take(1 == 1 ? this : null);'])
       expect(goOf([own, `void go() { ${RED} ${handed} ${ASK} }`], take)).toEqual(EITHER);

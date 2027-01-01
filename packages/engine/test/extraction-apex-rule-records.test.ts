@@ -43,9 +43,9 @@ describe('a record of a custom metadata type', () => {
         'Tint_Rule__mdt kept;',
         'Sorter(Tint_Rule__mdt rule) { kept = rule; }',
         "void run() { Database.query('SELECT ' + kept.Aim__c + ' FROM ' + kept.Of__c); }",
-        "static void go() { for (Tint_Rule__mdt rule : [SELECT Of__c, Aim__c, Coat__c FROM Tint_Rule__mdt WHERE Coat__c = 'Paint']) new Sorter(rule); }",
+        "static void go() { for (Tint_Rule__mdt rule : [SELECT Of__c, Aim__c, Coat__c FROM Tint_Rule__mdt WHERE Coat__c = 'Paint']) new Sorter(rule).run(); }",
       ),
-    ).toEqual({ run: ['swatch', 'swatch.red'] });
+    ).toEqual({ go: ['swatch', 'swatch.red'] });
   });
 
   it('goes together with what the constructor makes of it for two variables', () => {

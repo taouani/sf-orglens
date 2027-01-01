@@ -33,8 +33,9 @@ describe('a text that a variable of a class holds', () => {
         "Sorter() { this('Red__c'); }",
         'void run() { Database.query(query); }',
         "static void go() { new Sorter('Blue__c').run(); }",
+        'static void other() { new Sorter().run(); }',
       ),
-    ).toEqual({ run: ['swatch', 'swatch.blue', 'swatch.red'] });
+    ).toEqual({ go: ['swatch', 'swatch.blue'], other: ['swatch', 'swatch.red'] });
   });
 
   it('is that of every way of a constructor, and goes together with what the same way gives another variable', () => {
@@ -44,9 +45,10 @@ describe('a text that a variable of a class holds', () => {
         'String field;',
         "Sorter(String kind) { if (kind == 'paint') { object = 'Swatch__c'; field = 'Red__c'; } else { object = 'Tile__c'; field = 'Brim__c'; } }",
         "void run() { Database.query('SELECT ' + field + ' FROM ' + object); }",
-        'static void go(String kind) { new Sorter(kind); }',
+        'static void go(String kind) { new Sorter(kind).run(); }',
+        "static void other() { new Sorter('floor').run(); }",
       ),
-    ).toEqual({ run: ['swatch', 'swatch.red', 'tile', 'tile.brim'] });
+    ).toEqual({ go: ['swatch', 'swatch.red', 'tile', 'tile.brim'], other: ['tile', 'tile.brim'] });
   });
 
   it('goes together with what the same call of a constructor gives another variable, also through another constructor', () => {
@@ -57,9 +59,9 @@ describe('a text that a variable of a class holds', () => {
         'Sorter(String object, String field) { this.object = object; this.field = field; }',
         "Sorter(String object) { this(object, 'Crest__c'); }",
         "void run() { Database.query('SELECT ' + field + ' FROM ' + object); }",
-        "static void go() { new Sorter('Swatch__c', 'Red__c'); new Sorter('Tile__c'); }",
+        "static void go() { new Sorter('Swatch__c', 'Red__c').run(); new Sorter('Tile__c').run(); }",
       ),
-    ).toEqual({ run: ['swatch', 'swatch.red', 'tile', 'tile.crest'] });
+    ).toEqual({ go: ['swatch', 'swatch.red', 'tile', 'tile.crest'] });
   });
 
   it('goes together with what a class that extends the class gives the same constructor', () => {
@@ -71,9 +73,10 @@ describe('a text that a variable of a class holds', () => {
           void run() { Database.query('SELECT ' + field + ' FROM ' + object); }
         }`,
         "class Reel extends Kept { Reel() { super('Swatch__c', 'Red__c'); } }",
-        "void go() { new Reel().run(); new Kept('Tile__c', 'Brim__c').run(); }",
+        'void go() { new Reel().run(); }',
+        "void other() { new Kept('Tile__c', 'Brim__c').run(); }",
       ),
-    ).toEqual({ inner: ['swatch', 'swatch.red', 'tile', 'tile.brim'] });
+    ).toEqual({ go: ['swatch', 'swatch.red'], other: ['tile', 'tile.brim'] });
   });
 
   it('is also the one that a member gives it before a call and replaces after it', () => {
@@ -146,9 +149,10 @@ describe('a text that a variable of a class holds', () => {
       namedBy(
         'class Kept { String object; String field; Kept(String object, String field) { this.object = object; this.field = field; } }',
         "void run() { Kept one = new Kept('Swatch__c', 'Red__c'); Kept two = new Kept('Tile__c', 'Brim__c'); Database.query('SELECT ' + one.field + ' FROM ' + one.object); }",
+        // No call hands this one an object, and the other method keeps its two to itself.
         "void use(Kept some) { Database.query('SELECT ' + some.field + ' FROM ' + some.object); }",
       ),
-    ).toEqual({ run: ['swatch', 'swatch.red'], use: ['swatch', 'swatch.red', 'tile', 'tile.brim'] });
+    ).toEqual({ run: ['swatch', 'swatch.red'], use: ['! ?'] });
   });
 
   it('goes together with what a call gives the method that reads it, of the same object', () => {
@@ -159,7 +163,7 @@ describe('a text that a variable of a class holds', () => {
         "void run(String field) { Database.query('SELECT ' + field + ' FROM ' + object); }",
         "static void go() { new Sorter('Swatch__c').run('Red__c'); new Sorter('Tile__c').run('Brim__c'); }",
       ),
-    ).toEqual({ go: ['swatch.red', 'tile.brim'], run: ['swatch', 'tile'] });
+    ).toEqual({ go: ['swatch', 'swatch.red', 'tile', 'tile.brim'] });
   });
 
   it('is told by a condition on the parameter that names it', () => {
@@ -214,7 +218,7 @@ describe('a text that a variable of a class holds', () => {
     ).toEqual({ inner: ['swatch', 'swatch.blue', 'swatch.red', 'tile', 'tile.brim'] });
   });
 
-  it('names no field of another object where the object hands a set of names on, and says that they are not known', () => {
+  it('names the fields of each object where the object hands a set of names of its own on', () => {
     expect(
       namedBy(
         kept('Kept with(Set<String> names) { fields.addAll(names); return this; }'),
@@ -227,7 +231,7 @@ describe('a text that a variable of a class holds', () => {
         }`,
         "void go() { new Reel('Swatch__c').with('Red__c').run(); new Reel('Tile__c').with('Brim__c').run(); }",
       ),
-    ).toEqual({ inner: ['swatch', 'swatch.?', 'tile', 'tile.?'] });
+    ).toEqual({ go: ['swatch', 'swatch.red', 'tile', 'tile.brim'] });
   });
 
   it('goes together where the code sets the variables of an object that it makes', () => {
@@ -250,11 +254,11 @@ describe('a text that a variable of a class holds', () => {
         'String field;',
         'Sorter(String object, String field) { this.object = object; this.field = field; }',
         "void run() { Database.query('SELECT ' + field + ' FROM ' + object); }",
-        "static void go(String given) { new Sorter('Swatch__c', given); new Sorter('Tile__c', 'Brim__c'); }",
+        "static void go(String given) { new Sorter('Swatch__c', given).run(); new Sorter('Tile__c', 'Brim__c').run(); }",
         "void words() { Database.query('SELECT Red__c FROM Swatch__c WHERE  AND Blue__c = 1'); }",
         "void search() { Search.query('FIND \\'x\\' IN ALL FIELDS RETURNING Swatch__c( ORDER BY )'); }",
       ),
-    ).toEqual({ run: ['swatch', 'swatch.?', 'tile', 'tile.brim'], search: ['! ?'], words: ['! ?', 'swatch.?'] });
+    ).toEqual({ go: ['swatch', 'swatch.?', 'tile', 'tile.brim'], search: ['! ?'], words: ['! ?', 'swatch.?'] });
   });
 
   it('is a field of no known object, where it stands beside objects without it and there are too many pairs to read', () => {

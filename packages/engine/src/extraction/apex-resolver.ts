@@ -162,6 +162,7 @@ import {
   withParams,
   withValues,
   ofEveryRound,
+  offInside,
   ofNoPlaces,
   OTHERS,
   othersAt,
@@ -185,6 +186,7 @@ import {
   type GivenValues,
   type HeldLists,
   isAnything,
+  isAnywhere,
   isCrossed,
   isHeldByObject,
   ofObject,
@@ -194,20 +196,26 @@ import {
   givenBy,
   givenByClass,
   isMadeElsewhere,
+  isOfManyCalls,
   isOfUnknownCall,
   appendedAll,
   holdingEach,
   meets,
   tiedAs,
   GIVEN_BY_NONE,
+  GIVEN_BY_PARAMS,
+  givenOfParams,
   isWrittenHere,
   isPlace,
   isSomewhere,
   objectHolds,
   type ObjectReached,
+  textsOfMaker,
+  textsOn,
   textsThrough,
   tiesThrough,
   textsWithin,
+  tieThrough,
   type HoleOf,
   type ArgOf,
   type ListsGiven,
@@ -221,12 +229,14 @@ import {
   isFollowed,
   isGivenByNone,
   isOfNothing,
+  isGivenAt,
   isGivenOnlyAt,
   OF_NO_RECORD,
   OF_ONE_OBJECT,
   isMadeWith,
   joinedRight,
   outsideBrackets,
+  partsAround,
   partsToLeaveOut,
   replacedWith,
   withParts,
@@ -976,6 +986,14 @@ const isUrlClass = (expr: Expr): boolean =>
  * Salesforce only a text has a method of one of these names.
  */
 const KEEPS_NAMES: ReadonlySet<string> = new Set(['tolowercase', 'touppercase', 'trim', 'removeend', 'removestart']);
+
+/** The most texts of a query or a search that are kept as they were read. */
+const MOST_PARSED = 4096;
+
+/** The kinds of type that hold no list and no map, but for `Object` (`isObjectType`). */
+const TAKES_NO_LIST: ReadonlySet<Type['k']> = new Set([
+  ...(['prim', 'record', 'instance', 'named', 'fieldToken', 'objectToken', 'describe'] as const),
+]);
 
 /** Whether a type is `Object`, which every value is of. */
 function isObjectType(type: Type): boolean {
@@ -2595,6 +2613,18 @@ interface GivenArgs {
   readonly places: readonly (Pos | undefined)[];
 }
 
+/** The object whose variables another one was given something of (`Resolver.makerOf`). */
+interface Maker {
+  /** The numbers that it has among what the other one holds (`Resolver.handedTo`). */
+  readonly of: ReadonlySet<number>;
+  /** The object, `undefined` where it is the one that the member is of. */
+  readonly maker: ObjectReached['on'];
+  /** What holds of where the code makes it, as far as that is known (`madeAt`). */
+  readonly made: Condition | undefined;
+  /** Only the member that makes it gives it something. */
+  readonly isKept?: boolean;
+}
+
 /** An object that a member puts into a map of a static variable (`Resolver.objectsKept`, decision record 0263). */
 interface KeptObject {
   readonly key: Texts;
@@ -2985,6 +3015,8 @@ interface Context {
     byName: GivenByName | null | undefined;
     /** Where the code makes the object that every `return` gives back (`ObjectReached.made`), `null` where that differs. */
     made?: string | null;
+    /** Whether the object is one that the member makes for its own in every `return` (`ObjectReached.from`). */
+    isOwn?: boolean;
     /** What the variables of the object hold that each `return` gives back, as far as the member follows them. */
     readonly holds: { readonly of: ReadonlyMap<number, Texts>; readonly under: readonly Condition[] }[];
   };
@@ -3182,6 +3214,9 @@ interface Use {
   readonly said?: () => Said;
 }
 
+/** What a member says of a query or a search of which a part that no call gives it cannot be read (`Said`). */
+const NOT_READ = 'not read';
+
 /** What a member says of a query or a search that a call of it reads again (`Resolver.saidOf`). */
 interface Said {
   readonly what: ReadonlySet<string>;
@@ -3222,6 +3257,8 @@ interface Worked {
   readonly byName?: GivenByName;
   /** Of a method that gives back an object it makes, the place of the `new` (`ObjectReached.made`). */
   readonly made?: string;
+  /** Beside `made`: the method makes it, or a method that it calls on its own object (`ObjectReached.from`). */
+  readonly isOwn?: boolean;
   /**
    * Beside `made`: what the variables of that object that hold a text hold where the method gives it back, by the number
    * of the variable, with a part for each parameter (decision record 0261). A variable that the method does not follow
@@ -3487,6 +3524,8 @@ class Resolver implements ApexResolver {
   private readonly asking: string[] = [];
   /** What each method does with a list or a map it is handed, by the place of the parameter (`handling`). */
   private readonly handled = new Map<MethodInfo, Map<number, Handling>>();
+  /** The texts that were read as a query or a search, by their kind and characters, and no more than `MOST_PARSED`. */
+  private readonly parsed = new Map<string, Query | Search | undefined>();
   /** How many questions of `handlingOf` were asked. */
   private asked = 0;
   /**
@@ -3494,6 +3533,11 @@ class Resolver implements ApexResolver {
    * without its place (decision record 0234).
    */
   private saying: Set<string> | undefined;
+  /**
+   * Of the texts that `saying` is asked of, what no call gives: the places of the parts that the member does not know,
+   * and the texts that are known whole. It is worked out where a text is not read as a query.
+   */
+  private ofMember: (() => { readonly parts: ReadonlySet<string>; readonly whole: ReadonlySet<string> }) | undefined;
   /** What each member does, as its callers need it, once it was worked out (`work`). */
   private readonly works = new Map<ComponentKey, Worked | 'working'>();
   /**
@@ -3572,6 +3616,8 @@ class Resolver implements ApexResolver {
   private readonly givenBefore = new Map<ComponentKey, { readonly texts: Texts; readonly at: Pos }>();
   /** The numbers of the objects that members give what their own object holds, by the member and the object. */
   private readonly handed = new Map<string, number>();
+  /** Of those, by the place where the code makes the object: the ones given by the member it is made for (`from`). */
+  private readonly handedAt = new Map<string, Set<number>>();
   /** The members that give a variable a value, by its name (`giversOf`). */
   private givers: Map<string, readonly ComponentKey[]> | undefined;
   /** The members of each file. */
@@ -4191,7 +4237,9 @@ class Resolver implements ApexResolver {
       records: gives.records,
       objects: eitherText(gives.objects),
       ...(gives.byName === undefined || gives.byName === null ? {} : { byName: gives.byName }),
-      ...(gives.made === undefined || gives.made === null ? {} : { made: gives.made, holds: heldByEach(gives.holds) }),
+      ...(gives.made === undefined || gives.made === null
+        ? {}
+        : { made: gives.made, isOwn: gives.isOwn === true, holds: heldByEach(gives.holds) }),
       added: working.added,
       uses: working.uses,
       calls: working.calls,
@@ -4429,7 +4477,8 @@ class Resolver implements ApexResolver {
   /**
    * What the methods of the snapshot of a folded name and a number of arguments do with the list they are given as their
    * argument `index` (decision records 0219 and 0231), or those of `methods`, the constructors of a class, whose `name`
-   * says which class it is: the least that one of them says. Questions that ask each other,
+   * says which class it is: the least that one of them says, of those whose parameter can hold a list. Questions that ask
+   * each other,
    * also through others, are answered together: each is taken to say nothing until what the others answer shows what it
    * does, so that methods that hand the list on to each other let it go, and the answers are the same whichever question
    * was asked first.
@@ -4444,7 +4493,10 @@ class Resolver implements ApexResolver {
       return open.how;
     }
     const named = methods ?? this.all.flatMap((cls) => cls.methods.get(name) ?? []);
-    const among = named.filter((one) => one.params.length === arity);
+    const ofArity = named.filter((one) => one.params.length === arity);
+    // A method of the name whose parameter can hold no list and no map is not the one that is given one.
+    const taking = ofArity.filter((one) => !TAKES_NO_LIST.has(this.paramType(one, index).k) || this.isAny(one, index));
+    const among = taking.length === 0 ? ofArity : taking;
     const question: OpenList = { name, arity, index, among, at: this.asked, low: this.asked, how: undefined };
     this.asked += 1;
     this.openLists.set(key, question);
@@ -4481,6 +4533,11 @@ class Resolver implements ApexResolver {
       this.openLists.delete(done);
     }
     return question.how;
+  }
+
+  /** Whether a parameter of a method is an `Object`, which takes any value. */
+  private isAny(method: MethodInfo, index: number): boolean {
+    return isObjectType(this.paramType(method, index));
   }
 
   /** Notes that the question of `handlingOf` being worked out reaches the open question at a place. */
@@ -5082,6 +5139,8 @@ class Resolver implements ApexResolver {
    * every call of the method reads what it is given there: the calls report what the text names, and the method nothing.
    */
   private silent(at: Pos): boolean {
+    // What a member says of a text it does not say of a part that its calls read (`sayingOf`).
+    if (this.saying !== undefined && at.ofCalls === true) return true;
     const { args, ofObject, blocked, method, replay } = this.context;
     const place = placeKey(at);
     if (method === undefined || blocked?.has(place) === true || replay?.cut === place) return false;
@@ -6089,17 +6148,38 @@ class Resolver implements ApexResolver {
       withHeld(text, (variable, key, argOf, at, through) =>
         through === undefined && this.isLeftToCalls(variable)
           ? this.ownOfObject(variable, this.heldThere(variable, key, argOf, at), key)
-          : this.heldThere(variable, key, argOf, at, through),
+          : through === undefined
+            ? this.heldThere(variable, key, argOf, at)
+            : this.heldOfObject(variable, key, at, through),
       ),
     );
     const made = method === undefined ? all : asCalled(all, (param) => this.valuesGiven(method, param));
+    const { ofMember } = this;
+    let own: ReturnType<NonNullable<typeof ofMember>> | undefined;
+    this.ofMember = () => (own ??= Resolver.ownOf(placed(withParams(all, stands), sink.at)));
     this.saying = said;
     try {
       read(placed(withParams(made, stands), sink.at), { ...sink, at: NOWHERE });
     } finally {
       this.saying = outer;
+      this.ofMember = ofMember;
     }
     return said;
+  }
+
+  /** What no call gives of the texts of a member: the places of the parts that are not known, and the whole texts. */
+  private static ownOf(texts: Texts): { readonly parts: Set<string>; readonly whole: Set<string> } {
+    const parts = new Set<string>();
+    const whole = new Set<string>();
+    for (const text of texts) {
+      const one = known(text);
+      if (one !== undefined) whole.add(one);
+      for (const piece of text) {
+        if (piece.k !== 'hole' || piece.at === undefined) continue;
+        if ((piece.param ?? piece.arg ?? piece.variable) === undefined) parts.add(placeKey(piece.at));
+      }
+    }
+    return { parts, whole };
   }
 
   private retract(ids: readonly (string | undefined)[] | undefined): void {
@@ -8376,6 +8456,7 @@ class Resolver implements ApexResolver {
             gives.byName = gives.byName === undefined || gives.byName === byName ? byName : null;
             const made = value.object?.made ?? null;
             gives.made = gives.made === undefined || gives.made === made ? made : null;
+            gives.isOwn = gives.isOwn !== false && value.object?.from === this.context.from;
             gives.holds.push({ of: this.allHeldNow(value.object), under: this.context.under ?? [] });
           }
           const ofList = this.isFollowedAsList(this.context.returns);
@@ -9519,8 +9600,9 @@ class Resolver implements ApexResolver {
     // A `new` of a class calls the constructor its arguments choose, or the class where it declares none.
     const constructors = this.constructorsOf(type.cls);
     const place = `${this.context.unit.file} ${placeKey(at.at)}`;
-    const made = { of: this.numbered(), by: this.context.from, made: place, isNew: true } as const;
-    this.classAt.set(made.made, type.cls);
+    const from = this.context.from;
+    const made = { of: this.numbered(), by: from, made: place, isNew: true, from } as const;
+    this.classAt.set(place, type.cls);
     this.begins(made);
     if (constructors.length === 0) {
       this.addCall(at, Resolver.targetOf(type.cls), 'confirmed', 'new');
@@ -10777,7 +10859,8 @@ class Resolver implements ApexResolver {
     if (type.k === 'instance') {
       const [made, ...others] = new Set([...run].map((one) => this.work(one.key)?.made));
       if (made === undefined || others.length > 0) return { type };
-      const object = { of: this.numbered(), made };
+      const ofOwn = [...run].every((one) => this.work(one.key)?.isOwn === true);
+      const object = { of: this.numbered(), made, ...(ofOwn ? this.onWhich(through) : {}) };
       this.begins(object);
       if (args !== undefined) this.holdsAsGiven(object, run, at, values, args, through);
       return { type, object };
@@ -10852,6 +10935,26 @@ class Resolver implements ApexResolver {
     return ofObject(known.texts, known.at, at, through.of);
   }
 
+  /** What a call says of the object that a method runs on, for an object that the method makes (`ObjectReached.from`). */
+  private onWhich(through: ObjectReached | 'this'): Pick<ObjectReached, 'from' | 'on'> {
+    if (through === 'this') return { from: this.context.from };
+    const { of, made } = through;
+    return { on: made === undefined ? { of } : { of, made } };
+  }
+
+  /** What a method says of its own object, as it is of the object that a call is made on (`textsThrough`). */
+  private textsOfCall(method: MethodInfo, texts: Texts, through: ObjectReached | 'this'): Texts {
+    const told = new Map<ObjectReached, ObjectReached>();
+    const named = (object: ObjectReached): ObjectReached | undefined => {
+      if (object.from !== method.key) return undefined;
+      const { from: _, ...rest } = object;
+      const now = told.get(object) ?? { ...rest, ...this.onWhich(through) };
+      told.set(object, now);
+      return now;
+    };
+    return textsOn(through === 'this' ? texts : textsThrough(texts, through), named);
+  }
+
   /** The text that a call of the methods `run` gives (`choose`). */
   private textGivenBack(
     type: Type,
@@ -10868,7 +10971,7 @@ class Resolver implements ApexResolver {
       if (template === undefined) return { type };
       // A method that calls itself was worked out without what it does then: a call chooses none of its ways.
       const chooses = this.looping.has(one.key) ? [] : shown;
-      const own = through === undefined || through === 'this' ? template : textsThrough(template, through);
+      const own = through === undefined ? template : this.textsOfCall(one, template, through);
       const made =
         this.asBefore(one, template, at, through) ?? usedAt(own, at.at, givenTo(one), chooses, undefined, lists);
       texts.push(this.context.quiet ? made : asCalled(made, (param) => this.valuesOfParam(param)));
@@ -10895,7 +10998,7 @@ class Resolver implements ApexResolver {
       const objects = this.looping.has(one.key) ? undefined : this.work(one.key)?.objects;
       if (objects === undefined || objects.length === 0) return type;
       if (one.open && Resolver.globalAround(one.owner)) return type;
-      const own = through === 'this' ? objects : textsThrough(objects, through);
+      const own = this.textsOfCall(one, objects, through);
       all.push(usedAt(own, at.at, givenTo(one), shown, undefined, lists));
     }
     // What the call gives `null`, or a list of one object for one of several (`withOthers`), names nothing.
@@ -12698,13 +12801,16 @@ class Resolver implements ApexResolver {
     const texts = inOneMode(this.heldTogether(parsed, sink));
     // The parts that are not known of the texts that are read as a query.
     const read = texts.some((one) => one.read !== undefined) ? new Set<string>() : undefined;
+    // The objects that those name.
+    const objects = new Set<string>();
     for (const one of texts) {
-      if (one.read !== undefined)
-        for (const filled of one.put.filled) if (filled.at !== undefined) read?.add(placeKey(filled.at));
+      if (one.read === undefined) continue;
+      for (const filled of one.put.filled) if (filled.at !== undefined) read?.add(placeKey(filled.at));
+      for (const { text } of 'from' in one.read ? one.read.from : []) objects.add(foldName(text));
     }
     let type: Type | undefined;
     for (const one of texts) {
-      const found = this.readText(one, kind, binds, sink, read);
+      const found = this.readText(one, kind, binds, sink, read, objects);
       type = type === undefined ? found : this.eitherType(type, found);
     }
     if (read !== undefined) this.namesNotRead(texts, kind, sink);
@@ -12813,10 +12919,12 @@ class Resolver implements ApexResolver {
    * A text of a query or a search, read. One that stands for others which lack parts of it (decision record 0255) is
    * read as a whole, and where it is no query so, as some of the others: the one without any part, and one with each of
    * them, as far as each is a query. A part can need another one beside it, as `DESC` needs the `ORDER BY` before it: it
-   * is read with those that are made wherever it is, then with the one before it, then with all that were read. Where
+   * is read with those that are made wherever it is and those it stands inside of (`partsAround`), then with the one
+   * before it, then with all that were read. Where
    * a part is in none that is read, the whole text stays beside the others, for what it holds that they do not.
    */
-  private parsedTexts(text: Text, kind: 'soql' | 'sosl'): readonly ParsedText[] {
+  private parsedTexts(all: Text, kind: 'soql' | 'sosl'): readonly ParsedText[] {
+    const text = offInside(all);
     const whole = this.parsedText(text, kind);
     if (whole.read !== undefined || !isFolded(text)) return [whole];
     const read = (one: Text | undefined): ParsedText | undefined => {
@@ -12830,6 +12938,10 @@ class Resolver implements ApexResolver {
     const right = read(joinedRight(text));
     if (right !== undefined) return [right];
     const parts = partsToLeaveOut(text);
+    const around = partsAround(text);
+    const withAround = (some: typeof parts): typeof parts => [
+      ...new Set(some.flatMap((one) => [...(around.get(one) ?? []), one])),
+    ];
     const taken: (typeof parts)[number][] = [];
     const none = read(withParts(text, []));
     const made = none === undefined ? [] : [none];
@@ -12838,9 +12950,9 @@ class Resolver implements ApexResolver {
       const needed = parts.filter((one) => one !== part && isMadeWith(one, part));
       const before = parts.slice(Math.max(index - 1, 0), index);
       const found =
-        read(withParts(text, [...needed, part])) ??
-        (before.length === 0 ? undefined : read(withParts(text, [...new Set([...needed, ...before, part])]))) ??
-        (taken.length === 0 ? undefined : read(withParts(text, [...new Set([...needed, ...taken, part])])));
+        read(withParts(text, withAround([...needed, part]))) ??
+        (before.length === 0 ? undefined : read(withParts(text, withAround([...needed, ...before, part])))) ??
+        (taken.length === 0 ? undefined : read(withParts(text, withAround([...needed, ...taken, part]))));
       if (found === undefined) isWhole = false;
       else {
         made.push(found);
@@ -12848,6 +12960,17 @@ class Resolver implements ApexResolver {
       }
     }
     return isWhole ? made : [...made, whole];
+  }
+
+  /**
+   * Notes that a text is no query whatever a call gives, where what the member says is asked: no call gives a character
+   * of it, or it holds a part that the member does not know.
+   */
+  private noteNotRead({ source, filled }: Composed): void {
+    const own = this.ofMember?.();
+    if (own === undefined) return;
+    const isOwn = filled.some((one) => !one.none && one.at !== undefined && own.parts.has(placeKey(one.at)));
+    if (isOwn || (filled.length === 0 && own.whole.has(source))) this.saying?.add(NOT_READ);
   }
 
   /**
@@ -12859,9 +12982,14 @@ class Resolver implements ApexResolver {
     const read = new Set(
       texts.flatMap((one) => (one.read === undefined ? [] : namesIn(one.put).map(({ word }) => word))),
     );
+    // The method says itself that it could not read its own names, whatever a call gives it.
+    const isOfMethod = (at: Pos | undefined): boolean =>
+      at !== undefined && replay?.said?.what.has(NOT_READ) === true && samePlace(at, replay.at);
     for (const { text, put, read: query } of texts) {
-      const name = query === undefined ? namesIn(put).find(({ word }) => !read.has(word)) : undefined;
+      const name =
+        query === undefined ? namesIn(put).find(({ word, at }) => !read.has(word) && !isOfMethod(at)) : undefined;
       if (name === undefined) continue;
+      this.noteNotRead(put);
       this.own(text);
       if (replay !== undefined) replay.unread = true;
       this.reading(text);
@@ -13113,7 +13241,7 @@ class Resolver implements ApexResolver {
         const made = use.slots.map((slot, index) => {
           if (slot === undefined) return undefined;
           const own = this.callsPart(use, slot);
-          const tied = through === 'this' ? own : textsThrough(own, through);
+          const tied = this.textsOfCall(one, own, through);
           const part = isHeld ? this.heldBeside(own, tied, lists) : tied;
           const isList = makes && index === 1;
           const filled = usedAt(isList ? this.tiedList(one, part) : part, at.at, given, shown, stands, lists, places);
@@ -13222,7 +13350,9 @@ class Resolver implements ApexResolver {
       const outer = this.ctx;
       this.ctx = own;
       try {
-        const beside = this.sayingOf(slots[0] ?? [], name, (texts, at) => {
+        // Of a record that the object holds, the calls say which one it is.
+        const ofMember = slots[0]?.filter((text) => !this.isOfHeldRecord(text)) ?? [];
+        const beside = this.sayingOf(ofMember, name, (texts, at) => {
           this.readSink(sink, at, [texts]);
         });
         const ofCalled = of?.said?.();
@@ -13876,7 +14006,52 @@ class Resolver implements ApexResolver {
       const own = this.ownOfObject(variable, list, key);
       return own === undefined ? undefined : placed(own, at);
     }
-    if (list === undefined) return undefined;
+    return list === undefined ? undefined : this.heldOfObject(variable, key, at, through, ofClass);
+  }
+
+  /**
+   * The object whose variables another one was given something of, where the code says which that is: a class that hands
+   * a list of its own to a builder gives it that of the object it is then (decision record 0263). `of` are the numbers
+   * it has there (`handedTo`), and `maker` is the object, `undefined` where it is the one that the member is of.
+   */
+  private makerOf({ made = '', from, on }: ObjectReached): Maker | undefined {
+    const [of, member] = [this.handedAt.get(made), this.context.from];
+    if (of === undefined) return undefined;
+    const [place, kept] = [this.tieNumber('made'), this.placesKept()];
+    const ofNone = kept.size === 0 ? undefined : { ...madeAt(place, ...kept), is: false };
+    if (on?.made !== undefined) return { of, maker: on, made: madeAt(place, on.made), isKept: kept.has(on.made) };
+    if (on !== undefined) return { of, maker: on, made: ofNone };
+    return from === member ? { of, maker: undefined, made: undefined } : undefined;
+  }
+
+  /** Whether an object that another one gave something of its own can hold an item, by what is known of that other one. */
+  private ofMakerThere({ of, made, isKept }: Maker): ((item: Text) => boolean) | undefined {
+    if (made === undefined) return undefined;
+    const there = [...of].map((one) => tieThrough(made, { of: one }));
+    const isOfUnknown = (one: Condition): boolean => isAnywhere(one) && there.some(({ param }) => param === one.param);
+    return (item) => {
+      const own = conditionsOf(item);
+      return canHold([...there, ...own]) && !(isKept === true && own.some(isOfUnknown));
+    };
+  }
+
+  /** What a variable of an object holds, as `objectHolds` says it, with what it holds of the object that makes it. */
+  private ofMaker(texts: Texts | undefined, through: ObjectReached | undefined): Texts | undefined {
+    const maker = texts === undefined || through === undefined ? undefined : this.makerOf(through);
+    if (texts === undefined || through === undefined || maker === undefined) return texts;
+    return textsOfMaker(texts, through, maker.of, maker.maker);
+  }
+
+  /** What a variable holds of an object that the code reaches through something, or of any (`objectHolds`). */
+  private heldOfObject(
+    variable: number,
+    key: string | undefined,
+    at: Pos | undefined,
+    through: ObjectReached | undefined,
+    ofClass?: Pos,
+  ): Texts | null | undefined {
+    const list = this.heldThere(variable, key, () => undefined, at);
+    if (list === null || list === undefined) return list;
     const held = this.heldById[variable];
     // A method that is read again for an object asks about the variable as one of its own object.
     const number = held?.text === true ? this.numberHeld(held, ofClass === undefined ? through : undefined) : undefined;
@@ -13885,7 +14060,8 @@ class Resolver implements ApexResolver {
     const given =
       ofList === undefined || through === undefined ? undefined : this.givenOn.get(Resolver.madeBy(through));
     const untouched = given !== undefined && given !== null && !given.has(variable);
-    const texts = objectHolds(list, through, number, this.ofThis(held, through), ofList, untouched, ofClass);
+    const isHeld = this.ofThis(held, through);
+    const texts = this.ofMaker(objectHolds(list, through, number, isHeld, ofList, untouched, ofClass), through);
     if (texts === undefined) return undefined;
     return placed(held?.text === true || this.hasPlaces(variable) ? texts : ofNoPlaces(texts), at);
   }
@@ -13899,7 +14075,11 @@ class Resolver implements ApexResolver {
     if (through !== undefined) {
       if (through.made === undefined) return this.ofNoneKept(held);
       const cls = this.classAt.get(through.made);
-      return cls === undefined || held.text === true ? undefined : (item) => this.isGivenTo(cls, item, held.id);
+      const maker = this.makerOf(through);
+      const isThere = maker === undefined ? undefined : this.ofMakerThere(maker);
+      const isOf = cls === undefined || held.text === true ? undefined : cls;
+      if (isOf === undefined) return isThere;
+      return (item) => this.isGivenTo(isOf, item, held.id) && isThere?.(item) !== false;
     }
     const isThis = held.text === true ? this.givenToThis(held) : undefined;
     const isOwn = this.isKindOf(this.context.cls, held.member.owner);
@@ -13931,15 +14111,27 @@ class Resolver implements ApexResolver {
     return kept.size === 0 ? undefined : (item) => !isGivenOnlyAt(item, id, kept);
   }
 
-  /** Whether texts hold what a variable holds of the object that the member is of (`Piece.variable`). */
+  /**
+   * Whether texts hold what a variable holds of the object that the member is of (`Piece.variable`), or are made under a
+   * condition on that, as those of the fields of a record that the object holds.
+   */
   private holdsOwn(texts: Texts): boolean {
-    return texts.some((text) =>
-      text.some((piece) => {
-        if (piece.k !== 'hole' || piece.variable === undefined || piece.through !== undefined) return false;
-        const held = this.heldById[piece.variable];
-        return held !== undefined && !Resolver.isStatic(held.member);
-      }),
+    return texts.some(
+      (text) =>
+        text.some((piece) => {
+          if (piece.k !== 'hole' || piece.variable === undefined || piece.through !== undefined) return false;
+          const held = this.heldById[piece.variable];
+          return held !== undefined && !Resolver.isStatic(held.member);
+        }) || this.isOfHeldRecord(text),
     );
+  }
+
+  /** Whether a text is made under a condition on what a variable of the object of the member holds (`numberHeld`). */
+  private isOfHeldRecord(text: Text): boolean {
+    return conditionsOf(text).some(({ param }) => {
+      const held = this.heldOfNumber.get(param);
+      return held !== undefined && !Resolver.isStatic(held.member);
+    });
   }
 
   /** Whether calls of the member that is worked out read what it does with a variable of its object. */
@@ -13973,13 +14165,18 @@ class Resolver implements ApexResolver {
     const number = held.text === true ? this.numberHeld(held, undefined) : undefined;
     const canBe = this.ofThis(held, undefined) ?? (() => true);
     // What a call gives of which nothing tells the object is of none that the member runs on, where the code makes each
-    // of those at a known place and the calls on them are read. Those say too that a list can hold anything.
+    // of those at a known place and the calls on them are read. Those say too that a list can hold anything, unless it
+    // is that of an object whose calls are not read (`restAtCalls`).
     // What the class gives each of its objects is said once, by the member that reads it.
     const { from } = this.context;
-    const areKnown = this.onlyKnown.has(from);
+    const [areKnown, rest] = [this.onlyKnown.has(from), this.restAtCalls.get(from)];
     const isNone = (item: Text): boolean =>
-      (areKnown && isAnything(item) && classesGiving(item, variable).length === 0) ||
-      (this.restAtCalls.get(from) !== undefined && isOfUnknownCall(item, variable) && (areKnown || holdsPart(item)));
+      (areKnown && rest?.size === 0 && isOfManyCalls(item, variable)) ||
+      (areKnown &&
+        isAnything(item) &&
+        classesGiving(item, variable).length === 0 &&
+        (rest === undefined || !isGivenAt(item, variable, rest))) ||
+      (rest !== undefined && isOfUnknownCall(item, variable) && (areKnown || holdsPart(item)));
     const own = objectHolds(list, undefined, number, (item) => canBe(item) && !isNone(item));
     if (own === undefined || own.every((text) => text.length === 0 || text === GIVEN_BY_NONE)) return ofCalls;
     return held.text === true ? [...own, ...ofCalls] : appendedAll(own, ofCalls);
@@ -14132,6 +14329,7 @@ class Resolver implements ApexResolver {
       const run = this.methodsOf(cls, foldName(name.text)).filter((one) => one.params.length === args.length);
       if (run.length > 0 && run.every((one) => this.givesThis(one))) continue;
       const canBe = run.some(({ returns, owner }) => {
+        if (returns === undefined) return false;
         const type = this.resolveType(returns, owner);
         return type.k === 'instance'
           ? this.isKindOf(cls, type.cls) || this.isKindOf(type.cls, cls)
@@ -14212,8 +14410,29 @@ class Resolver implements ApexResolver {
         const list = each.length > 1 ? this.heldListOf(variable, key, given, undefined, through, ofClass) : undefined;
         return [listOf(placed(list === undefined || list === null ? each : tiedAs(each, list), place))];
       }
-      return this.heldListOf(variable, key, given, place ?? at, one ?? (isOfObject ? through : undefined), ofClass);
+      const other = one ?? (isOfObject ? through : undefined);
+      const own = held === undefined || key !== undefined ? [] : this.givenOwn(held, other);
+      if (other === undefined || own.length === 0)
+        return this.heldListOf(variable, key, given, place ?? at, other, ofClass);
+      const list = this.heldListOf(variable, key, given, place ?? at, { ...other, knowsParams: true }, ofClass);
+      return own.reduce((all, ways) => appendedAll(all, ways), list ?? NOT_KNOWN);
     };
+  }
+
+  /**
+   * What the member gives a list of an object that it makes of what its own calls say (decision record 0263), one for
+   * each call that gives it: of such an item the list of the class says only that it is not known.
+   */
+  private givenOwn(held: HeldVar, through: ObjectReached | undefined): readonly Texts[] {
+    const { from, uses } = this.context;
+    if (held.text === true || held.map || through?.made === undefined || through.by !== from) return [];
+    const by = givenBy(from, held.id, through.made);
+    const isOwn = (way: Text): boolean =>
+      conditionsOf(way).some((one) => one.putBy === true && one.param === by.param && one.values[0] === by.values[0]);
+    return (uses ?? this.work(from)?.uses ?? []).flatMap(({ sink, slots: [, ways = []] }) => {
+      const own = sink.k === 'put' && sink.variable === held.id && sink.of === undefined ? ways.filter(isOwn) : [];
+      return own.length === 0 ? [] : [givenOfParams(own, uses === undefined)];
+    });
   }
 
   /** What the code reaches an object through whose variable it reads or whose method it calls (`Through`). */
@@ -14236,7 +14455,8 @@ class Resolver implements ApexResolver {
       this.handedNames.set(bodies, handed);
     }
     if (!handed.has(folded)) return object;
-    return { of: object.of, ...(object.made === undefined ? {} : { made: object.made }) };
+    const { of, made, from } = object;
+    return { of, ...(made === undefined ? {} : { made }), ...(from === undefined ? {} : { from }) };
   }
 
   /**
@@ -15081,7 +15301,7 @@ class Resolver implements ApexResolver {
       if (held === undefined || !rest.every((one) => one?.has(variable) === true)) continue;
       const ways = [...run].map((one, index) => {
         const template = all[index]?.get(variable) ?? NOT_KNOWN;
-        const own = through === 'this' ? template : textsThrough(template, through);
+        const own = this.textsOfCall(one, template, through);
         const { given, shown, stands, places } = this.givenTo(one, values, args);
         return usedAt(own, at.at, given, shown, stands, lists, places);
       });
@@ -15164,7 +15384,7 @@ class Resolver implements ApexResolver {
     }
     if (list === undefined) return undefined;
     const number = this.numberHeld(held, through);
-    const texts = objectHolds(list, through, number, this.ofThis(held, through));
+    const texts = this.ofMaker(objectHolds(list, through, number, this.ofThis(held, through)), through);
     return texts === undefined ? undefined : placed(textsOfOne(texts), at);
   }
 
@@ -15575,7 +15795,8 @@ class Resolver implements ApexResolver {
         const leaves =
           through === 'this' || ends === undefined
             ? ends
-            : textsThrough(
+            : this.textsOfCall(
+                one,
                 ends.filter((text) => !isAsBefore(text, held.id)),
                 through,
               );
@@ -15657,7 +15878,7 @@ class Resolver implements ApexResolver {
    * Texts that the member gives another object: what they hold of the variables of its own object is that object's, and
    * what ties it together there says nothing of the object it is given to.
    */
-  private handedTo({ of, made }: ObjectReached, texts: Texts): Texts {
+  private handedTo({ of, made, from }: ObjectReached, texts: Texts): Texts {
     const isOwn = (piece: Text[number]): boolean => {
       if (piece.k !== 'hole' || piece.variable === undefined || piece.through !== undefined) return false;
       const held = this.heldById[piece.variable];
@@ -15667,6 +15888,8 @@ class Resolver implements ApexResolver {
     const id = `${this.context.from} ${made ?? String(of)}`;
     const number = this.handed.get(id) ?? HANDED + this.handed.size;
     this.handed.set(id, number);
+    if (made !== undefined && from === this.context.from)
+      this.handedAt.set(made, (this.handedAt.get(made) ?? new Set<number>()).add(number));
     return texts.map((text) => text.map((piece) => (isOwn(piece) ? { ...piece, through: { of: number } } : piece)));
   }
 
@@ -15871,6 +16094,10 @@ class Resolver implements ApexResolver {
         return holder !== undefined && owner !== undefined && (holder.unit === unit || this.isKindOf(holder, owner));
       };
       const counts = (variable: number): boolean => all.has(variable) && (isOwn(variable) || isStatic(variable));
+      const method = this.methods.get(key);
+      // What a method that no code calls gives its object is of a call that is not known: no object has it of which the
+      // code shows every call (decision record 0263).
+      const isUncalled = method !== undefined && method.name !== '<init>' && this.callersIn(method, true).length === 0;
       for (const put of worked?.puts ?? []) {
         // What code of another file puts into the list of an object is told apart by the member (`putHere`).
         const isGiven = put.list.every((way) => conditionsOf(way).some((one) => one.putBy === true));
@@ -15879,10 +16106,14 @@ class Resolver implements ApexResolver {
         // What a class gives a list that it has from a class it extends is only of its own objects.
         const isBelow = owner !== undefined && holder !== undefined && holder !== owner && this.isKindOf(holder, owner);
         const isOfClass = isBelow && !isGiven && !isStatic(put.variable);
-        const list = isOfClass ? asLists(under(put.list, [givenByClass(holder.key, put.variable)])) : put.list;
-        all.get(put.variable)?.puts.push(isOfClass ? { ...put, list } : put);
+        const isOfNone = isUncalled && !isGiven && !isStatic(put.variable);
+        const by = isOfClass
+          ? givenByClass(holder.key, put.variable)
+          : isOfNone
+            ? givenBy('', put.variable)
+            : undefined;
+        all.get(put.variable)?.puts.push(by === undefined ? put : { ...put, list: asLists(under(put.list, [by])) });
       }
-      const method = this.methods.get(key);
       // What a member of another file gives the list of an object of what its own callers say is not followed there:
       // the list holds something of that member that is not known (decision record 0261).
       for (const { sink, slots } of worked?.uses ?? []) {
@@ -15895,7 +16126,7 @@ class Resolver implements ApexResolver {
         if (keys !== undefined) held.open = true;
         else
           for (const one of given)
-            held.puts.push({ variable: sink.variable, key: undefined, list: asLists(under(NOT_KNOWN, one)) });
+            held.puts.push({ variable: sink.variable, key: undefined, list: asLists(under([GIVEN_BY_PARAMS], one)) });
       }
       const uses = worked?.uses.filter(({ sink }) => sink.k === 'put' && counts(sink.variable)) ?? [];
       if (uses.length === 0 || method === undefined) continue;
@@ -16388,8 +16619,16 @@ class Resolver implements ApexResolver {
     const whole = text.every((piece) => piece.k === 'hole' || piece.none === true);
     const { reader } = this;
     if (whole || reader === undefined) return { text, put, whole, read: undefined };
-    const parse = ({ source }: Composed): Query | Search | undefined =>
-      isWithoutItsPart(source) ? undefined : kind === 'soql' ? reader.parseQuery(source) : reader.parseSearch(source);
+    const parse = ({ source }: Composed): Query | Search | undefined => {
+      if (isWithoutItsPart(source)) return undefined;
+      // Of a text that stands for others, each call of the method reads the same ones again.
+      const key = `${kind} ${source}`;
+      if (this.parsed.has(key)) return this.parsed.get(key);
+      const made = kind === 'soql' ? reader.parseQuery(source) : reader.parseSearch(source);
+      if (this.parsed.size >= MOST_PARSED) this.parsed.clear();
+      this.parsed.set(key, made);
+      return made;
+    };
     const read = parse(put);
     const again = read === undefined ? withValues(put) : put;
     const readAgain = again === put ? undefined : parse(again);
@@ -16398,7 +16637,7 @@ class Resolver implements ApexResolver {
 
   /**
    * The names of a text of a query or a search. `read` holds the places of the parts that are not known of each text
-   * of the same value that was read, and is `undefined` where none was.
+   * of the same value that was read, and is `undefined` where none was, and `objects` the objects that those name.
    */
   private readText(
     parsed: ParsedText,
@@ -16406,6 +16645,7 @@ class Resolver implements ApexResolver {
     binds: boolean,
     sink: Name,
     read: ReadonlySet<string> | undefined,
+    objects: ReadonlySet<string>,
   ): Type {
     const { text, put, whole } = parsed;
     const records: Type = { k: 'record', object: undefined };
@@ -16437,13 +16677,24 @@ class Resolver implements ApexResolver {
       // (decision record 0234).
       const open = put.filled.filter((one) => !isCovered(one) && one.at !== undefined && !this.methodSays(one.at));
       const left = open.find((one) => !one.given) ?? open.find((one) => one.at !== undefined && !this.silent(one.at));
+      // A text that the method could not read either, whatever a call gives it: the method says so (`Said`).
+      // A name that the call gives is the caller's to lose, and so is a part of it that is not known there.
+      const isOfMethod =
+        replay?.said?.what.has(NOT_READ) === true &&
+        open.length === 0 &&
+        namesIn(put).every(({ at }) => at === undefined || samePlace(at, replay.at));
+      if (!covered) this.noteNotRead(put);
       if (object !== undefined) {
-        this.possible(left?.at ?? object.at, 'reads', object.name, left !== undefined);
+        // Of an object that a text which was read names, a text of which nothing more is not known adds nothing.
+        const isNamed = isOfMethod
+          ? samePlace(object.at, replay?.at ?? NOWHERE)
+          : covered && left === undefined && objects.has(foldName(object.name));
+        if (!isNamed) this.possible(left?.at ?? object.at, 'reads', object.name, left !== undefined);
         // Where the whole text is known, or no place of what is not known of it, the names in it are lost, and nothing
         // else says so (decision record 0255). What a text holds that no other text of the value does is said by
         // `namesNotRead`.
         const isSaid = put.filled.some((one) => !one.none && one.at !== undefined);
-        if (read === undefined && !isSaid)
+        if (read === undefined && !isSaid && !isOfMethod)
           this.textNotRead(
             first,
             sink,
@@ -16454,7 +16705,7 @@ class Resolver implements ApexResolver {
         if (this.schema.isObject(object.name))
           return { k: 'list', of: { k: 'record', object: object.name, ofText: true } };
       } else if (whole) this.nameNotKnown(first, sink, kind === 'soql' ? 'query' : 'search');
-      else if (!covered) {
+      else if (!covered && !isOfMethod) {
         const part = put.filled.find((one) => !one.none);
         this.textNotRead(left?.at ?? part?.at ?? first, sink, kind, part !== undefined);
       }

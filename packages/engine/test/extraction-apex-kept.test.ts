@@ -33,22 +33,22 @@ const LOOP = 'void go() { for (Tint_Rule__mdt one : [SELECT Of__c FROM Tint_Rule
 describe('an object and the names of its fields that a class in a file of its own keeps', () => {
   it('go together as each call of the constructor gives them', () => {
     const reel = [HELD, `public Reel(String name) { object = name; ${ADDS} }`, `public void run() { ${QUERY} }`];
-    expect(namedBy([TWICE], reel)).toEqual({ run: EACH });
-    expect(namedBy([LOOP], reel)).toEqual({ run: EACH });
+    expect(namedBy([TWICE], reel)).toEqual({ go: EACH });
+    expect(namedBy([LOOP], reel)).toEqual({ go: EACH });
   });
 
   it('go together where the code puts the fields to a text one by one', () => {
     const run =
       "public void run() { String query = 'SELECT Id'; for (String field : fields) query += ',' + field; Database.query(query + ' FROM ' + object); }";
-    expect(namedBy([LOOP], [HELD, `public Reel(String name) { object = name; ${ADDS} }`, run])).toEqual({ run: EACH });
+    expect(namedBy([LOOP], [HELD, `public Reel(String name) { object = name; ${ADDS} }`, run])).toEqual({ go: EACH });
   });
 
   it('go together where a method of the class asks for the records of the object that the class holds', () => {
     const fill = ADDS.replace(':name', ':object');
     const reel = [HELD, 'public Reel(String name) { object = name; fill(); }', `void fill() { ${fill} }`];
-    expect(namedBy([TWICE], [...reel, `public void run() { ${QUERY} }`])).toEqual({ run: EACH });
+    expect(namedBy([TWICE], [...reel, `public void run() { ${QUERY} }`])).toEqual({ go: EACH });
     const later = [HELD, 'public Reel(String object) { this.object = object; }'];
-    expect(namedBy([LOOP], [...later, `public void run() { ${fill} ${QUERY} }`])).toEqual({ run: EACH });
+    expect(namedBy([LOOP], [...later, `public void run() { ${fill} ${QUERY} }`])).toEqual({ go: EACH });
   });
 
   it('go together where a call hands the constructor the names as a list', () => {
@@ -67,9 +67,9 @@ describe('an object and the names of its fields that a class in a file of its ow
       'for (String one : names) fields.add(one);',
       'fields = new List<String>(names);',
     ])
-      expect(namedBy([go], reelOf(give)), give).toEqual({ run: EACH });
+      expect(namedBy([go], reelOf(give)), give).toEqual({ go: EACH });
     // The class and the code that calls the constructor hold one list, which each of them can change unseen.
-    expect(namedBy([go], reelOf('fields = names;'))).toEqual({ run: ['swatch', 'swatch.?', 'tile', 'tile.?'] });
+    expect(namedBy([go], reelOf('fields = names;'))).toEqual({ go: ['swatch', 'swatch.?', 'tile', 'tile.?'] });
   });
 
   it('are each with each where the class can be given another object once it holds the fields', () => {
@@ -80,9 +80,9 @@ describe('an object and the names of its fields that a class in a file of its ow
       `void fill() { ${ADDS.replace(':name', ':object')} }`,
       `public void run() { ${QUERY} }`,
     ];
-    const { run = [] } = namedBy([TWICE], reel);
-    expect(run).toContain('none.brim');
-    expect(run).toEqual(expect.arrayContaining(EACH));
+    const { go = [] } = namedBy([TWICE], reel);
+    expect(go).toContain('none.brim');
+    expect(go).toEqual(expect.arrayContaining(EACH));
   });
 
   it('are what a caller gives that knows no more than the class, beside an object that is not known', () => {
@@ -90,7 +90,7 @@ describe('an object and the names of its fields that a class in a file of its ow
     const reel = [HELD, 'public Reel(String name) { object = name; fill(); }'];
     expect(
       namedBy([go], [...reel, `void fill() { ${ADDS.replace(':name', ':object')} }`, `public void run() { ${QUERY} }`]),
-    ).toEqual({ run: ['! brim, blue, red', 'swatch', 'swatch.blue', 'swatch.red'] });
+    ).toEqual({ go: ['! brim, blue, red', 'swatch', 'swatch.blue', 'swatch.red'] });
   });
 });
 
@@ -103,10 +103,10 @@ describe('an object that is given what it holds by its methods, kept in a variab
   ];
   const TILE = "of('Tile__c').add('Brim__c')";
   const SWATCH = "of('Swatch__c').add('Red__c')";
-  const BOTH = ['swatch', 'swatch.red', 'tile', 'tile.brim'];
+  const BOTH = { go: ['swatch', 'swatch.red'], other: ['tile', 'tile.brim'] };
   /** What the class `Sorter` with these members reads, where another one makes a `Reel` of `Tile__c`. */
-  const runOf = (...sorter: string[]): string[] | undefined =>
-    namedBy([...sorter, `static void other() { new Reel().${TILE}.run(); }`], REEL)['run'];
+  const runOf = (...sorter: string[]): Record<string, string[]> =>
+    namedBy([...sorter, `static void other() { new Reel().${TILE}.run(); }`], REEL);
 
   it('goes with what the methods give it, wherever the code makes it', () => {
     expect(runOf('Reel reel = new Reel();', `void go() { reel.${SWATCH}; reel.run(); }`)).toEqual(BOTH);
@@ -124,15 +124,20 @@ describe('an object that is given what it holds by its methods, kept in a variab
 
   it('reads the fields that each object has where a method is handed it and gives it more', () => {
     const go = "void go() { Reel reel = new Reel().of('Swatch__c'); fill(reel); reel.run(); }";
-    expect(runOf("void fill(Reel some) { some.add('Red__c').add('Gone__c'); }", go)).toEqual(['! gone', ...BOTH]);
+    expect(runOf("void fill(Reel some) { some.add('Red__c').add('Gone__c'); }", go)).toEqual({
+      ...BOTH,
+      go: ['none.gone', ...BOTH.go],
+    });
   });
 
   it('reads the fields that each object has where the variable can hold another one', () => {
     const go = `void go() { reel.${SWATCH}; reel.run(); }`;
-    expect(runOf('Reel reel = new Reel();', 'void turn() { reel = new Reel(); }', go)).toEqual(BOTH);
-    expect(runOf('Reel reel;', 'Sorter(Reel some) { reel = some; }', go)).toEqual(BOTH);
+    // Which object it is is not known, so the class says what each can hold but the one that `other` keeps to itself.
+    const ANY = { run: BOTH.go, other: BOTH.other };
+    expect(runOf('Reel reel = new Reel();', 'void turn() { reel = new Reel(); }', go)).toEqual(ANY);
+    expect(runOf('Reel reel;', 'Sorter(Reel some) { reel = some; }', go)).toEqual(ANY);
     const get = 'Reel reel { get { return pick(); } set; }';
-    expect(runOf(get, 'Reel pick() { return new Reel(); }', go)).toEqual(BOTH);
+    expect(runOf(get, 'Reel pick() { return new Reel(); }', go)).toEqual(ANY);
   });
 });
 
@@ -238,20 +243,20 @@ describe('a name that a class chooses by the object it keeps', () => {
   it('goes with the object, chosen in the constructor', () => {
     for (const give of [...CHOICES, STARTS])
       expect(namedBy([kept('String field;', `Kept(String name) { object = name; ${give} }`, run), twice])).toEqual({
-        inner: CHOSEN,
+        go: CHOSEN,
       });
   });
 
   it('goes with the object, chosen in a method that the constructor calls', () => {
     for (const give of CHOICES) {
       const members = ['String field;', 'Kept(String name) { object = name; turn(); }', `void turn() { ${give} }`];
-      expect(namedBy([kept(...members, run), twice])).toEqual({ inner: CHOSEN });
+      expect(namedBy([kept(...members, run), twice])).toEqual({ go: CHOSEN });
     }
   });
 
   it('goes with the object, chosen where it is used', () => {
     const use = run.replace('{ ', "{ String field = object == 'Swatch__c' ? 'Red__c' : 'Brim__c'; ");
-    expect(namedBy([kept('Kept(String name) { object = name; }', use), twice])).toEqual({ inner: CHOSEN });
+    expect(namedBy([kept('Kept(String name) { object = name; }', use), twice])).toEqual({ go: CHOSEN });
   });
 
   it('is either where the constructor may not have given the object', () => {
@@ -262,6 +267,6 @@ describe('a name that a class chooses by the object it keeps', () => {
         kept('String field;', `Kept(String name, Boolean flag) { ${give} }`, read),
         "void go(Boolean flag) { new Kept('Swatch__c', flag).run(); }",
       ]),
-    ).toEqual({ inner: ['none.red', 'tile', 'tile.brim'] });
+    ).toEqual({ go: ['none.red', 'tile.brim'], inner: ['tile'] });
   });
 });
