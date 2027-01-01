@@ -368,11 +368,11 @@ packages/cli   the `orglens` binary                            imports only `@sf
   in one of two ways (`eitherArm`), under the condition on a parameter that chooses the arm where there is one, and what
   stands after `&&` or `||` is read under the condition on a parameter or a record of what stands before it. What one
   run of a member gives an object that it makes, under the condition that a variable of its own holds a record of
-  custom metadata, goes together as that record holds it (`tieOfRecord`), of an object made before a loop only what one line of statements of a round
-  gives, those that the round runs all or none of (`lineAt`, `canLeave`), and a text that objects made at many places
-  hold is kept once, with its places, givers and calls in lists (`heldByEither`, decision record
-  0261). That calls give two texts holds them together only where one call gives each (`isOfBoth`), and a piece of a
-  text that stands for others keeps which conditions of the text it was not made under (`Piece.apart`), so that
+  custom metadata, goes together as that record holds it (`tieOfRecord`), of an object made before a loop only what one
+  line of statements of a round gives, those that the round runs all or none of (`lineAt`, `canLeave`), and a text that
+  objects made at many places hold is kept once, with its places, givers and calls in lists (`heldByEither`, decision
+  record 0261). That calls give two texts holds them together only where one call gives each (`isOfBoth`), and a piece
+  of a text that stands for others keeps which conditions of the text it was not made under (`Piece.apart`), so that
   `isCrossed` asks each piece alone. A pair that nothing of the code ties is sorted by what the snapshot knows.
   A field of a record of a custom metadata type that holds a text by its
   file, or by the files of its records where no file of the snapshot defines it (decision record 0224), gives the texts
