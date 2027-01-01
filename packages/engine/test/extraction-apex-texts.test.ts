@@ -17,6 +17,7 @@ import {
   either,
   formatted,
   heldText,
+  heldByOne,
   holePlaces,
   holeText,
   itemsOf,
@@ -27,6 +28,8 @@ import {
   listOf,
   literalText,
   loosened,
+  madeAnywhere,
+  madeAt,
   MOST_HELD,
   MOST_PIECES,
   MOST_TEXTS,
@@ -176,6 +179,40 @@ describe('a text of Apex', () => {
     expect(usedAt([template], at, [[given]]).map(placed)).toEqual(['S4 E4 L4 E4 C4 T4  4 | I21 d22']);
     // A parameter the call gives nothing for is not known, and stands at the call.
     expect(usedAt([template], at).map(placed)).toEqual(['S4 E4 L4 E4 C4 T4  4 | ?9:4']);
+  });
+
+  it('is made under a condition that is added, also a piece that was not made under it before', () => {
+    // Decision record 0261: a piece of a text that stands for others says which conditions of the text are not its own.
+    const paint: Condition = { param: 0, is: true, values: ['Paint'], folded: false };
+    const floor: Condition = { param: 1, is: true, values: ['Floor'], folded: false };
+    const gloss: Condition = { param: 2, is: true, values: ['Gloss'], folded: false };
+    const folded: Text = literalText({ line: 1, column: 1 }, 'Red__c').map((piece) => ({
+      ...piece,
+      under: [paint, floor],
+      apart: [paint, floor],
+    }));
+    const apartOf = (texts: Texts): unknown => texts.map((text) => text.map((piece) => piece.apart));
+    expect(apartOf(under([folded], [paint]))).toEqual([[[floor]]]);
+    expect(apartOf(under([folded], [paint, floor]))).toEqual([[[]]]);
+    // A condition that the piece was not told apart from leaves the list as it is.
+    expect(apartOf(under([folded], [gloss]))).toEqual([[[paint, floor]]]);
+  });
+
+  it('is of the object that the code makes at one place, unless its class holds it for any object', () => {
+    // Decision record 0261, point 12: a field goes with the object of the place that gives both.
+    const at = { line: 1, column: 1 };
+    const here = madeAt(-7, 'Sorter.cls 3:9');
+    const [swatch = []] = under([literalText(at, 'Swatch__c')], [here]);
+    const [crest = []] = under([literalText(at, 'Crest__c')], [here]);
+    const pairOf = (field: Text): Parameters<typeof heldByOne>[0] => [
+      { object: 'swatch__c', field: 'crest__c', text: 0, pair: [swatch, field] },
+    ];
+    expect(heldByOne(pairOf(crest))).toEqual([true]);
+    // What a method of the class adds to a list of its own is held for any object: the place of one says nothing of it.
+    const [any = []] = under([literalText(at, 'Crest__c')], [madeAnywhere(-8), here]);
+    expect(heldByOne(pairOf(any))).toEqual([false]);
+    const [elsewhere = []] = under([literalText(at, 'Crest__c')], [madeAt(-7, 'Sorter.cls 9:9')]);
+    expect(heldByOne(pairOf(elsewhere))).toEqual([false]);
   });
 
   it('remembers the conditions on parameters it is made under, and is not made where they rule each other out', () => {

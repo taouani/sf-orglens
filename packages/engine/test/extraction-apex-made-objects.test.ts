@@ -3,9 +3,11 @@
  * 0261): what that member gives them, and not what every object of the class is given.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { analyseSource } from '../src/extraction/analyse.ts';
 import { loadApexReader } from '../src/extraction/apex-reader.ts';
 import type { ApexReader } from '../src/extraction/apex-syntax.ts';
 import { namedByText } from './helpers/named-by-text.ts';
+import { ApexSource } from './helpers/written-source.ts';
 
 let reader: ApexReader;
 beforeAll(async () => {
@@ -147,6 +149,12 @@ describe('the object and a field of a query that one record of custom metadata g
       const classes = { Hue: hueOf(kept), Tone: edge(method) };
       expect(namedByText(reader, members('Hue.get(name)'), undefined, {}, classes)[method]).toEqual(SORTED);
     }
+    // A field that Salesforce gives custom objects is one that each of them can have, though no file names it: it is
+    // read of both (`''`, a field without a file), and no warning says that nothing tells which object it is of.
+    const three = [...edge('run').slice(0, -1), "static void mild() { new Sorter().one('Mild').run(); }", '}'];
+    const records = { Mild: { Of__c: 'Swatch__c', Aim__c: 'OwnerId' } };
+    const classes = { Hue: hueOf(kept), Tone: three };
+    expect(namedByText(reader, members('Hue.get(name)'), undefined, records, classes)['run']).toEqual(['', ...SORTED]);
   });
 
   it('goes with a field that the same call names, and with one that a later call of the same use adds', () => {
@@ -519,5 +527,310 @@ describe('a text that a class builds of an object a caller of its caller names',
     ];
     const text = "return new Spool().withFields(new String[]{ 'Red__c' }).withFrom(name).build();";
     expect(namedBy(SORTER, { Watch: watch(text), Spool: ordered, Reel: reel })).toEqual({ run: SWATCH, edge: TILE });
+  });
+});
+
+/** A query of the object and a field that an object holds in two variables. */
+const RUNS = "public void run() { Database.query('SELECT Id FROM ' + chosen + ' WHERE ' + rim + ' != null'); }";
+const QUERY_OF_HUE = "Database.query('SELECT Id FROM ' + hue.chosen + ' WHERE ' + hue.rim + ' != null');";
+const toneOf = (...members: string[]): string[] => ['public class Tone {', ...members, '}'];
+const EACH_OF_BOTH = ['swatch', 'swatch.red', 'tile', 'tile.brim'];
+
+describe('an object that a member makes before a loop over the records of custom metadata', () => {
+  const EACH_RULE = 'for (Tint_Rule__mdt rule : Tint_Rule__mdt.getAll().values())';
+  /** A class that takes the object and the field of its query from an object that `Hue.one` fills in such a loop. */
+  const SORTER = [
+    'String chosen; String rim;',
+    'public Sorter one() { Hue hue = Hue.one(); chosen = hue.chosen; rim = hue.rim; return this; }',
+    RUNS,
+  ];
+  const run = (round: string, records = {}): string[] | undefined => {
+    const one = `public static Hue one() { Hue made = new Hue(); ${EACH_RULE} { ${round} } return made; }`;
+    const classes = { Hue: hueOf([one]), Tone: toneOf('static void warm() { new Sorter().one().run(); }') };
+    return namedByText(reader, SORTER, undefined, records, classes)['run'];
+  };
+
+  it('holds what two rounds give it, each of a record of its own: the record of a round ties nothing to another', () => {
+    const rounds = `if (rule.DeveloperName == 'Warm') { hue.chosen = rule.Of__c; } if (rule.DeveloperName == 'Edge') { hue.rim = rule.Aim__c; }`;
+    const member = `public void run() { Hue hue = new Hue(); ${EACH_RULE} { ${rounds} } ${QUERY_OF_HUE} }`;
+    // The object of one record with the field of the other, which it lacks: the code asks for just that.
+    expect(namedBy([member], { Hue: hueOf([]) })['run']).toEqual(['none.brim', 'swatch']);
+    // Two records that each hold one of the two names, as a setting of a name and a value does.
+    const byName =
+      "if (rule.DeveloperName == 'Mild') { made.chosen = rule.Of__c; } if (rule.DeveloperName == 'Bare') { made.rim = rule.Of__c; }";
+    const records = { Mild: { Of__c: 'Swatch__c' }, Bare: { Of__c: 'Red__c' } };
+    expect(run(byName, records)).toEqual(['swatch', 'swatch.red']);
+  });
+
+  it('holds what a later round gives one of its variables beside what another round gave the other', () => {
+    const later =
+      "if (rule.DeveloperName == 'Warm') { made.chosen = rule.Of__c; made.rim = rule.Aim__c; } if (rule.DeveloperName == 'Edge') { made.rim = rule.Aim__c; }";
+    expect(run(later)).toEqual(['none.brim', 'swatch', 'swatch.red']);
+    // A statement with a condition of its own is a line of its own, also without braces.
+    const plain = "made.chosen = rule.Of__c; if (rule.DeveloperName == 'Edge') made.rim = rule.Aim__c;";
+    expect(run(plain)).toEqual(['none.brim', 'swatch', 'tile', 'tile.brim']);
+  });
+
+  it('holds the two names of one record together where one line of statements of a round gives both', () => {
+    const both =
+      "if (rule.Coat__c == 'Paint' || rule.Coat__c == 'Floor') { made.chosen = rule.Of__c; made.rim = rule.Aim__c; }";
+    expect(run(both)).toEqual(EACH_OF_BOTH);
+  });
+});
+
+describe('an object and a field that one place gives an object of a class, where another place gives another', () => {
+  const SORTER = [
+    'String chosen; String rim;',
+    'public Sorter one(String name, String spare) { chosen = name; rim = spare; return this; }',
+    RUNS,
+  ];
+  const use = (method: string, name: string, field: string): string =>
+    `static void ${method}() { new Sorter().one('${name}', '${field}').run(); }`;
+
+  it('are read as the place gives them: a field that the object lacks is not left to the object of the other place', () => {
+    const two = toneOf(use('warm', 'Swatch__c', 'Brim__c'), use('edge', 'Tile__c', 'Brim__c'));
+    expect(namedBy(SORTER, { Tone: two })['run']).toEqual(['none.brim', 'swatch', 'tile', 'tile.brim']);
+    const three = toneOf(use('mild', 'Swatch__c', 'Red__c'), ...two.slice(1, -1));
+    expect(namedBy(SORTER, { Tone: three })['run']).toEqual(['none.brim', 'swatch', 'swatch.red', 'tile', 'tile.brim']);
+  });
+
+  it('are so where the place gives the two variables one by one, beside a use that takes both from a record', () => {
+    const sorter = [
+      'public String chosen; public String rim;',
+      'public Sorter one(String name) { Tint_Rule__mdt rule = Tint_Rule__mdt.getInstance(name); chosen = rule.Of__c; rim = rule.Aim__c; return this; }',
+      RUNS,
+    ];
+    const tone = toneOf(
+      "static void edge() { new Sorter().one('Edge').run(); }",
+      "static void warm() { Sorter made = new Sorter(); made.chosen = 'Swatch__c'; made.rim = 'Brim__c'; made.run(); }",
+    );
+    expect(namedBy(sorter, { Tone: tone })['run']).toEqual(['none.brim', 'swatch', 'tile', 'tile.brim']);
+  });
+
+  it('are sorted by what the snapshot knows where the place gives one of two fields, which a condition chooses', () => {
+    // Which of the two the object gets hangs on its name, which is not followed: each is read where an object has it.
+    const sorter = [
+      'String chosen; Boolean wide; String rim;',
+      "public Sorter(String name) { chosen = name; wide = name.startsWith('S'); rim = wide ? 'Red__c' : 'Brim__c'; }",
+      RUNS,
+    ];
+    const tone = toneOf(
+      "static void warm() { new Sorter('Swatch__c').run(); }",
+      "static void edge() { new Sorter('Tile__c').run(); }",
+    );
+    expect(namedBy(sorter, { Tone: tone })['run']).toEqual(EACH_OF_BOTH);
+  });
+
+  it('are sorted so where a list of the class holds the field for every object, as code gives it that is handed one', () => {
+    const reel = [
+      'public class Reel {',
+      'String chosen; List<String> fields = new List<String>();',
+      'public Reel of(String name) { chosen = name; return this; }',
+      'public Reel add(String name) { fields.add(name); return this; }',
+      "public void run() { Database.query('SELECT Id, ' + String.join(fields, ',') + ' FROM ' + chosen); }",
+      '}',
+    ];
+    const fill = "void fill(Reel some) { some.add('Red__c'); }";
+    const edge = "static void edge() { new Reel().of('Tile__c').add('Brim__c').run(); }";
+    const go = (given: string): string =>
+      `void go() { Reel reel = new Reel().of('Swatch__c')${given}; fill(reel); reel.run(); }`;
+    expect(namedBy([fill, go(''), edge], { Reel: reel })['run']).toEqual(EACH_OF_BOTH);
+    expect(namedBy([fill, go(".add('Blue__c')"), edge], { Reel: reel })['run']).toEqual([
+      'swatch',
+      'swatch.blue',
+      ...EACH_OF_BOTH.slice(1),
+    ]);
+    // A field that the place itself gives the object is read of it, whatever else the list holds.
+    expect(namedBy([fill, go(".add('Crest__c')"), edge], { Reel: reel })['run']).toEqual([
+      'none.crest',
+      ...EACH_OF_BOTH,
+    ]);
+  });
+
+  it('are read, each field once, where a place gives its object the fields that shared code gives every object too', () => {
+    // A field that a place gives and the shared code gives as well is one text for the loop that reads the list: nine
+    // of them, with a field of each object, stay within what is followed (`Piece.ofEvery` tells no two texts apart).
+    const reel = [
+      'public class Reel {',
+      'String chosen; List<String> fields = new List<String>();',
+      'public Reel of(String name) { chosen = name; return this; }',
+      'public Reel add(String name) { fields.add(name); return this; }',
+      'public void run() {',
+      'List<String> spare = new List<String>();',
+      'for (String name : fields) { spare.add(name); }',
+      "Database.query('SELECT ' + String.join(spare, ', ') + ' FROM ' + chosen);",
+      '}',
+      '}',
+    ];
+    const nine = ['Id', 'Name', 'CreatedDate', 'CreatedById', 'LastModifiedDate', 'LastModifiedById'].concat(
+      'SystemModstamp',
+      'IsDeleted',
+      'OwnerId',
+    );
+    const adds = nine.map((name) => `.add('${name}')`).join('');
+    const fill = `void fill(Reel some) { some${adds}; }`;
+    const go = `void go() { Reel reel = new Reel().of('Swatch__c').add('Red__c')${adds}; fill(reel); reel.run(); }`;
+    const edge = "void edge() { Reel reel = new Reel().of('Tile__c').add('Brim__c'); fill(reel); reel.run(); }";
+    // `''` is the fields that every object has, which the helper does not name. Nothing is `possible`: no text was cut.
+    expect(namedBy([fill, go, edge], { Reel: reel })['run']).toEqual(['', 'swatch', 'swatch.red', 'tile', 'tile.brim']);
+  });
+});
+
+describe('the field of the share object of a custom object, beside the field of another share object', () => {
+  it('is read of the share object alone, which can have it, where a class names both by the name of an object', () => {
+    const source = new ApexSource();
+    source.object('Swatch__c', '<label>Label</label>');
+    const sorter = [
+      'public class Sorter {',
+      'String chosen; Boolean wide; String rim;',
+      "public Sorter(String name) { chosen = name; wide = chosen.endsWith('__c'); rim = wide ? 'ParentId' : chosen + 'Id'; }",
+      "void run() { SObject made = (SObject) Type.forName((wide ? chosen.removeEnd('c') : chosen) + 'Share').newInstance(); made.put(rim, null); }",
+      "static void warm() { new Sorter('Swatch__c').run(); }",
+      "static void edge() { new Sorter('User').run(); }",
+      '}',
+      '',
+    ];
+    source.apexClass('Sorter', sorter.join('\n'));
+    const { components, issues } = analyseSource(source.tree, source.listed, { apex: reader, duplicates: [] });
+    const named = components
+      .flatMap(({ references }) => references)
+      .filter(({ attrs }) => attrs?.['via'] === 'text')
+      .map(({ to, toNameRaw }) => to ?? `none ${toNameRaw}`);
+    // `ParentId` is of `Swatch__Share`, of which the snapshot holds no file, and not of `UserShare`.
+    expect(named.filter((one) => /parentid/i.test(one))).toEqual(['none ParentId']);
+    expect(named).toContain('CustomField:usershare.userid');
+    expect(issues.filter(({ details }) => JSON.stringify(details ?? {}).includes('ParentId'))).toEqual([]);
+  });
+});
+
+describe('what the members of a snapshot give the objects of a class, each its own', () => {
+  it('is not of the object of a member that gives its own nothing of it, where two members give theirs the same', () => {
+    const sorter = [
+      'String chosen;',
+      'public Sorter one(String name) { chosen = name; return this; }',
+      "public void run() { Database.query('SELECT Id FROM ' + chosen); }",
+      'public void tally() {}',
+    ];
+    const tone = toneOf(
+      "static void warm() { new Sorter().one('Swatch__c').run(); }",
+      "static void edge() { new Sorter().one('Tile__c').tally(); }",
+      "static void mild() { new Sorter().one('Tile__c').tally(); }",
+    );
+    expect(namedBy(sorter, { Tone: tone })['run']).toEqual(['swatch']);
+  });
+
+  it('is handed on again where a later member gives a text that the class holds already', () => {
+    const sorter = [
+      'public String chosen;',
+      "static void run() { Sorter some = Hue.tally(); Database.query('SELECT Id FROM ' + some.chosen); }",
+      "static void warm() { Sorter made = new Sorter(); made.chosen = 'Swatch__c'; }",
+    ];
+    const hue = [
+      'public class Hue {',
+      "public static Sorter tally() { Sorter theirs = Tone.one(); Sorter some = new Sorter(); for (String name : new String[]{ 'x' }) { some.chosen = theirs.chosen; } return some; }",
+      '}',
+    ];
+    const tone = toneOf(
+      "public static Sorter one() { Sorter made = new Sorter(); for (String name : new String[]{ 'x' }) { made.chosen = 'Swatch__c'; } return made; }",
+    );
+    expect(namedBy(sorter, { Hue: hue, Tone: tone })['run']).toEqual(['swatch']);
+  });
+
+  it('is what one arm of a condition gives it or what it held before, where a call in the arm gives it something', () => {
+    const start = "Hue hue = new Hue(); hue.chosen = 'Swatch__c'; hue.rim = 'Red__c';";
+    const hue = hueOf(["public Hue tally() { chosen = 'Tile__c'; return this; }"]);
+    const EITHER = ['none.red', 'swatch', 'swatch.red', 'tile'];
+    for (const arm of ['Hue some = wide ? hue.tally() : hue;', 'Boolean narrowed = wide && hue.tally() != null;']) {
+      const member = `public void run(Boolean wide) { ${start} ${arm} ${QUERY_OF_HUE} }`;
+      expect(namedBy([member], { Hue: hue })['run']).toEqual(EITHER);
+    }
+  });
+
+  it('is a text with a part that is not known where the member adds to what a variable of the object holds', () => {
+    const member = `public void run() { Hue hue = new Hue(); hue.chosen = 'Swatch__c'; hue.rim = 'Red__c'; hue.rim += ' != null AND Blue__c'; ${QUERY_OF_HUE} }`;
+    const tone = toneOf("static void edge() { Hue made = new Hue(); made.chosen = 'Tile__c'; made.rim = 'Brim__c'; }");
+    // What is added is not followed: the query reads a field that is not known, and nothing of another object.
+    expect(namedBy([member], { Hue: hueOf([]), Tone: tone })['run']).toEqual(['swatch', 'swatch.?', 'swatch.red']);
+  });
+});
+
+describe('a text that more places give the objects of a class than a text says of', () => {
+  it('is read with the field that each place gives beside it: the snapshot sorts what no place holds together', () => {
+    const sorter = ['public String chosen; public String rim;', RUNS];
+    const place = (method: string, name: string, field: string): string =>
+      `static void ${method}() { Sorter made = new Sorter(); made.chosen = '${name}'; made.rim = '${field}'; made.run(); }`;
+    const places = Array.from({ length: 260 }, (_, index) => place(`anyOf${String(index)}`, 'Swatch__c', 'Red__c'));
+    const tone = toneOf(...places, place('edge', 'Tile__c', 'Brim__c'));
+    expect(namedBy(sorter, { Tone: tone })['run']).toEqual(EACH_OF_BOTH);
+  });
+});
+
+describe('a variable of a class that more places give a text than a list of a class takes', () => {
+  it('is read with the first of them, and a warning says that the others are not followed', () => {
+    const places = Array.from(
+      { length: 4100 },
+      (_, index) =>
+        `static void anyOf${String(index)}() { Sorter made = new Sorter(); made.chosen = 'Spot_${String(index)}__c'; }`,
+    );
+    const sorter = ['public String chosen;', "public void run() { Database.query('SELECT Id FROM ' + chosen); }"];
+    const named = namedBy(sorter, { Tone: toneOf(...places) })['run'] ?? [];
+    expect(named).toContain('none.spot_0');
+    expect(named).toContain('! ?');
+    expect(named).toHaveLength(16);
+  });
+});
+
+describe('an object that a variable of a class holds, which a member gives what it holds', () => {
+  const PICK =
+    "public static Hue pick() { Hue made = new Hue(); made.chosen = 'Tile__c'; made.rim = 'Brim__c'; return made; }";
+  const run = (between: string, ...more: string[]): string[] | undefined => {
+    const member = `public void run() { hue = new Hue(); hue.chosen = 'Swatch__c'; hue.rim = 'Red__c'; ${between} ${QUERY_OF_HUE} }`;
+    return namedBy(['Hue hue;', member, ...more], { Hue: hueOf([]), Tone: toneOf(PICK) })['run'];
+  };
+
+  it('is followed as the member gives it: what another member gives an object of its own is not of it', () => {
+    expect(run('')).toEqual(['swatch', 'swatch.red']);
+  });
+
+  it('is any that the class holds once the code gives the variable of another object of the class a value', () => {
+    expect(run('Sorter some = new Sorter(); some.hue = Tone.pick();')).toEqual(EACH_OF_BOTH);
+  });
+
+  it('is any that the class holds after a call of a method that can give the variable another object', () => {
+    expect(run('swap();', 'void swap() { hue = Tone.pick(); }')).toEqual(EACH_OF_BOTH);
+  });
+});
+
+describe('a name that a loop makes with its counter, in a text that starts in one of several ways', () => {
+  const numbers = (count: number): string[] => Array.from({ length: count }, (_, index) => String(index + 1));
+  /** What a query names whose condition starts in one of `ways` ways and gets a part in each of `rounds` rounds. */
+  const named = (ways: number, rounds: number): string[] | undefined => {
+    const fields = [...numbers(ways).map((one) => `Hem_${one}__c`), ...numbers(rounds).map((one) => `Tile_${one}__c`)];
+    const starts = numbers(ways)
+      .slice(1)
+      .map((one) => `if (UserInfo.getName() == '${one}') { rim = 'Hem_${one}__c = 1'; }`);
+    const run = [
+      "static void run() { String rim = 'Hem_1__c = 1';",
+      ...starts,
+      `for (Integer i = 1; i <= ${String(rounds)}; i++) { rim += ' AND Tile_' + i + '__c = 1'; }`,
+      "Database.query('SELECT Id FROM Swatch__c WHERE ' + rim); }",
+    ].join(' ');
+    return namedByText(reader, [run], undefined, {}, {}, { Swatch__c: fields })['run'];
+  };
+  const all = (ways: number, rounds: number): string[] =>
+    [
+      'swatch',
+      ...numbers(ways).map((one) => `swatch.hem_${one}`),
+      ...numbers(rounds).map((one) => `swatch.tile_${one}`),
+    ].sort();
+
+  it('loses no name where the ways and the rounds make more texts than are followed: the numbers are of one form', () => {
+    expect(named(4, 5)).toEqual(all(4, 5));
+    expect(named(5, 4)).toEqual(all(5, 4));
+    expect(named(8, 5)).toEqual(all(8, 5));
+  });
+
+  it('says that a field is not known where the ways alone are too many: no name is lost in silence', () => {
+    expect(named(9, 2)).toContain('swatch.?');
   });
 });

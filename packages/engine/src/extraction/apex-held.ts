@@ -108,6 +108,11 @@ interface Holds {
    * decision record 0261).
    */
   readonly ofOnePlace: Map<string, number>;
+  /**
+   * Where the items stand in `order` that a later place was added to, one for each time: such an item is kept where it
+   * stood, and whoever was handed it before is handed it again, as it is then (`HeldVariables.givenOn`).
+   */
+  readonly again: number[];
 }
 
 /** The key of the one list of a variable that is no map. */
@@ -133,6 +138,8 @@ const isMadeOfOne = (item: Text, group: ReadonlySet<number>): boolean =>
 /** What a put of one object into another of its class was asked for, of the first items, and how it handed them on. */
 interface HandedOnBy {
   asked: number;
+  /** How many of the items that a later place was added to it was handed again (`Holds.again`). */
+  again: number;
   /** Through how many objects a text came at the fewest, by its key alone. */
   readonly fewest: Map<string, number>;
 }
@@ -208,6 +215,7 @@ export class HeldVariables {
         ...{ lists: new Map(), order: [], keys: new Map(), open: this.putsOf(one).open },
         cut: new Set(),
         ofOnePlace: new Map(),
+        again: [],
       });
     for (let changed = true; changed;) {
       changed = false;
@@ -228,6 +236,7 @@ export class HeldVariables {
         open: true,
         cut: new Set(),
         ofOnePlace: new Map(),
+        again: [],
       }
     );
   }
@@ -291,6 +300,7 @@ export class HeldVariables {
           if (both === kept.text) return;
           items.set(id, both);
           holds.order[at] = { ...kept, text: both, place: '' };
+          holds.again.push(at);
           changed = true;
           return;
         }
@@ -338,26 +348,35 @@ export class HeldVariables {
    * others, none of them made where one before was, and one of them given something else as well.
    */
   private givenOn(variable: number, item: Text, { through }: Pick<AloneVariable, 'through'>): Texts {
-    const handed: HandedOnBy = this.handed.get(item) ?? { asked: 0, fewest: new Map() };
+    const handed: HandedOnBy = this.handed.get(item) ?? { asked: 0, again: 0, fewest: new Map() };
     this.handed.set(item, handed);
-    const order = this.holds.get(variable)?.order ?? [];
+    const { order = [], again = [] } = this.holds.get(variable) ?? {};
     const given: Text[] = [];
-    // What it gave of the items before is in the variable.
-    for (; handed.asked < order.length; handed.asked += 1) {
-      const one = order[handed.asked];
-      if (one === undefined) break;
-      const { text, place, passed, id } = one;
-      if (through?.made !== undefined && place !== '' && place !== through.made) continue;
+    const give = ({ text, place, passed, id }: HeldItem): void => {
+      if (through?.made !== undefined && place !== '' && place !== through.made) return;
       const isLonger = passed.length > (handed.fewest.get(id) ?? passed.length);
       const longer = this.longer.get(variable) ?? 0;
-      if (isLonger && (longer >= MOST_LONGER_WAYS || !this.isChanged(variable, [...passed.slice(1), place]))) continue;
-      if (passed.includes(place)) continue;
+      if (isLonger && (longer >= MOST_LONGER_WAYS || !this.isChanged(variable, [...passed.slice(1), place]))) return;
+      if (passed.includes(place)) return;
       const texts = under(heldThrough([text], through), conditionsOf(item));
-      if (texts.length === 0) continue;
+      if (texts.length === 0) return;
       if (isLonger) this.longer.set(variable, longer + 1);
       else handed.fewest.set(id, passed.length);
       for (const made of texts) this.passed.set(made, [...passed, place]);
       given.push(...texts);
+    };
+    // An item that it was handed before, and that a later place was added to since, is handed again as it is now: once,
+    // however many places were added (decision record 0261).
+    for (const at of new Set(again.slice(handed.again))) {
+      const one = order[at];
+      if (at < handed.asked && one !== undefined) give(one);
+    }
+    handed.again = again.length;
+    // What it gave of the items before is in the variable.
+    for (; handed.asked < order.length; handed.asked += 1) {
+      const one = order[handed.asked];
+      if (one === undefined) break;
+      give(one);
     }
     return given;
   }
@@ -404,6 +423,7 @@ export class HeldVariables {
         open: true,
         cut: new Set(),
         ofOnePlace: new Map(),
+        again: [],
       };
       // Of a list that is longer than is taken, the items that were left out are not known.
       const open = holds.open || (alone.key !== EVERY_KEY && holds.cut.has(alone.key ?? ALONE));

@@ -318,9 +318,9 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  *
  * Since 1 January 2027 a member reads an object that it makes with what it gives that object, and what one record of
  * custom metadata gives an object stays together (decision record 0261). That takes 116 references away, most of them
- * fields that record 0259 read on the object of another use, and gives 175, each read beside its code: 70 more with the
+ * fields that record 0259 read on the object of another use, and gives 142, each read beside its code: 37 more with the
  * `via` `text` in NPSP and one more with `credential` in Apex Recipes, 8 fewer with `text` in EDA, 3 in PMM and one in
- * Nebula Logger. The `PATH_NOT_FOLLOWED` of NPSP fall from 1,352 to 1,347 and its guessed relationships from 330 to 326,
+ * Nebula Logger. The `PATH_NOT_FOLLOWED` of NPSP fall from 1,352 to 1,348 and its guessed relationships from 330 to 326,
  * and the `PATH_NOT_FOLLOWED` of PMM rise from 37 to 44, as the record says.
  */
 interface Expected {
@@ -453,7 +453,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       template: 2,
       // 23 are an Aura application or a Lightning component that a page starts with Lightning Out (decision record
       // 0209).
-      text: 11_271,
+      text: 11_238,
       token: 6368,
       type: 26_265,
       value: 318,
@@ -463,7 +463,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     // and three are custom buttons of a related list of Salesforce in a page layout (decision record 0228). Five
     // `PATH_NOT_FOLLOWED` are columns of an account in the related list of an object whose own fields lead to a
     // contact and to an opportunity only: the layout shows the account through two steps, which are not followed.
-    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1347, RELATIONSHIP_GUESSED: 326 },
+    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1348, RELATIONSHIP_GUESSED: 326 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -1209,7 +1209,7 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 208, metadata: 0, built: 1233, possible: 283, pathsNotFollowed: 234 },
   'nebula-logger': { written: 43, metadata: 19, built: 152, possible: 55, pathsNotFollowed: 54 },
-  npsp: { written: 667, metadata: 4634, built: 4471, possible: 1313, pathsNotFollowed: 971 },
+  npsp: { written: 667, metadata: 4634, built: 4447, possible: 1304, pathsNotFollowed: 972 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 12, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 122, possible: 65, pathsNotFollowed: 43 },
   'volunteers-for-salesforce': { written: 30, metadata: 56, built: 541, possible: 124, pathsNotFollowed: 154 },

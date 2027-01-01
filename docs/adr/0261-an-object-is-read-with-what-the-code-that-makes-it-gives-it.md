@@ -72,13 +72,19 @@ and a text of a class is kept once however many places give it.**
    objects of the class is told apart by the record alone. And the name of a record that a query of a method asks for
    (`WHERE DeveloperName = :name`) ties what the method gives the variables of its object, as every other parameter of it
    does since record 0259. So `Sorter.run` above reads each object with the field of its own record, whether the record
-   is found by a query, by `getInstance`, in a loop through `getAll().values()` or in a constructor.
+   is found by a query, by `getInstance`, in a loop through `getAll().values()` or in a constructor. Of an object that
+   the member makes before a loop, the record of a round ties only what one line of statements gives it: statements that
+   follow each other in one block, none with a condition or a block of its own. What two rounds give such an object, or
+   two statements of a round with a condition each, is of two records, as where a loop reads one setting in one round
+   and another in the next. A call in a round gives no such tie.
 4. **One text of many places.** A text that a variable of a class holds for the objects that the code makes at several
    places is kept once: with the places, the members that give it and the calls that do, each as a list of at most 256.
    Beyond them the text says no place. Two texts of one place still go together, and a text of one place with none of
    another. A list of a class takes at most 4,096 items, which is more than is followed of it, and is one that can hold
    something else beyond them. What is kept for an object that asks for a list says nothing of that object, so it is kept
-   once for all.
+   once for all. A text that several members give, each to an object that it makes, is none of the object that another
+   member makes: each of its givers makes its object elsewhere. And where a later member gives a text that the class
+   holds already, the text is handed on again, with all its givers, to the code that was handed it before.
 5. **Pairs of many texts.** Where two values are more pairs of texts than are put together each with each (record 0220),
    the pairs that a variable ties are found by the one variable, among those on which each text of both is made under a
    condition, that names the fewest records. A condition that names the places of the objects, or the calls, names as
@@ -86,8 +92,9 @@ and a text of a class is kept once however many places give it.**
 6. **A field beside an object that nothing holds it together with** (record 0259) is left out where the snapshot knows
    it on another object that the same use reads it of, also where that other object and the field are held together. A
    text that a call gives a method is such a field beside what a variable of a class holds of the object that the call
-   is made on. A field that every custom object has, as `Name` or `OwnerId`, is known on a custom object that the org did
-   not describe.
+   is made on. A field that Salesforce gives custom objects, as `Name` or `OwnerId`, is one that a custom object can
+   have which the org did not describe, and so is a field that Salesforce gives the share object of a custom object, as
+   `ParentId`, for an object `Name__Share`: such a field is sorted to that object, and not left without one.
 7. **A search** that a class puts together of what its variables hold is sorted as a query is: each object after
    `RETURNING` with the fields in its brackets.
 8. **An empty field of a record.** Where a record of custom metadata leaves a field without a value, a text that the code
@@ -98,7 +105,11 @@ and a text of a class is kept once however many places give it.**
    written, the number is a part that is not known. The number is one in a round: where a round writes the counter
    twice, both names are of that round, and four rounds make four texts and not sixteen. Before, a text that started in
    one of two ways by an `if` on something that is no parameter passed the 16 forms that are followed so, and its first
-   names were left out with a reference `possible` alone.
+   names were left out with a reference `possible` alone. The numbers are of one form, as the items of a list that a
+   loop goes through: texts that differ by the number alone count once against the 16 forms. A text that starts in one
+   of eight ways and gets a part in each of 16 rounds keeps every name. With nine ways to start and more, the value
+   passes the limit all the same, and is cut as any other value of more than 16 forms: its first forms are read, and a
+   reference `possible` says that a field is not known. No name is lost in silence.
 10. **Calls that give two texts.** That calls give both texts of a pair holds the pair together only where one call gives
     each. Where several calls give a text, as for what an object holds that another class keeps for every caller, each of
     them can give another text of the other one, and the pair is sorted by the fields that the snapshot knows (point 6).
@@ -112,7 +123,21 @@ and a text of a class is kept once however many places give it.**
     every other: a class that puts its query together of an object and of conditions that its callers add, with an
     optional `WHERE` and an optional `LIMIT`, was read with the conditions of one use on the object of another as soon
     as it had more than 16 forms. The mark goes with the piece where its conditions are told anew, and a piece that is
-    written again without it goes with the rest of its text, as before.
+    written again without it goes with the rest of its text, as before. A condition that is added to such a text is one
+    that each of its pieces is made under from then on.
+12. **A pair that one place gives.** A field beside an object that nothing of the code ties it to (point 6) is read of
+    that object as it stands, and not sorted, where the code makes the object that holds both at one place, or one call
+    gives both, and that place or that call has no other object of the pairs (`heldByOne`). So a field that two places
+    give, each with its own object, is read of the object of each place, and where one of the two lacks it, that is a
+    field that is not known, which the code asks for. Before, it was left to the object of the other place. The pair is
+    sorted as before where the place gives the field in only some of the texts it gives, since a condition that is not
+    followed can choose between them, and where the field is an item of a list that the class holds for every object,
+    as code gives it that is handed an object (`Piece.ofEvery`) or as a method of the class adds it to a list of its own
+    (`madeAnywhere`): the place of one object says nothing of such a field. The mark `Piece.ofEvery` tells no two texts
+    apart, so a field that a place gives and that every object has as well stays one text.
+13. **One arm of a condition.** What a call in one arm of `?:`, or behind `&&`, `||` or `??`, gives an object is one of
+    two ways, as the branches of an `if` are: the object holds what the arm gives it, or what it held before. Before,
+    what the arm gave was taken as given in any case.
 
 **What stays.** Each of these is a limit that is known:
 
@@ -121,9 +146,22 @@ and a text of a class is kept once however many places give it.**
 - A class that runs its query itself is read by that method, with what every object of the class holds, and not once for
   each use: the first 16 forms of the text are read, and one warning says that there are more. Reading such a method
   again for each use would say which use runs which query. It is not built.
-- An object that a class keeps in a static map under a key is not tied to that key. The record that the run which made
-  it gave it still holds its texts together. Where nothing does, the fields are sorted by the objects that have them,
-  and a method that no use calls for such an object is still read with it.
+- An object that a class keeps in a static map under a key is not tied to that key, and the record that the run which
+  made it gave it does not hold its texts together once the map hands the object on. The fields are sorted by the
+  objects that have them (point 6): a field that two of the objects have is read of both, and a method that no use
+  calls for such an object is still read with it.
+- A field that an object lacks is left to another object that has it, and is not reported, wherever point 12 does not
+  hold the pair: where two of the objects share the place or the call, where the place gives the field in only some of
+  its texts, and where a list of the class holds it for every object.
+- An item that a method of a class adds to a list of its own without being handed it, as a query builder adds a field
+  only where a call asks for it, is held for every object of the class (record 0259), also for an object that a member
+  makes and that never calls the method. Where the class gives the text back to that member, the field is read of the
+  object of the member, and is a field that is not known where the object lacks it. Where the class runs the query
+  itself, the field is sorted to an object that has it.
+- What a member adds with `+=` to a text that a variable of its object holds is not followed: the text has a part that
+  is not known from there on.
+- The statements of one line are taken to run together, and those of a `try` to its end or not at all, as for a local
+  variable: a call between two assignments that throws, so that a `catch` runs with the first alone, is not seen.
 - More than 256 places, members or calls of one text are not told any more, and a text of an object made at one of them
   can then stand beside the text of an object made at another, as before record 0259. Of two places that give one text
   under two calls each, a call of one place is taken to go with the other place too.
@@ -139,28 +177,31 @@ and a text of a class is kept once however many places give it.**
 ## Consequences
 
 - `extraction-apex-made-objects.test.ts` holds the points, with the form above at 64 places and 42 records, which passes
-  the limit of pairs and the limit of items. 22 of its 27 tests fail on the code of record 0259. A test of
-  `extraction-apex-texts.test.ts` holds point 5.
-- A made-up project of the form above with some two hundred places and a hundred records is read in 13 seconds with
+  the limit of pairs and the limit of items. Of its 47 tests, 27 fail on the code of record 0260, and one more ends the
+  process there for lack of memory: the variable of a class that 4,100 places give a text. Three tests of
+  `extraction-apex-texts.test.ts` hold points 5, 11 and 12.
+- A made-up project of the form above with some two hundred places and a hundred records is read in 15 seconds with
   less than 1 GB, each object with the field of its own record and no warning.
-- On the eight public codebases the analysis finds 175 references it did not find before, at 65 places, and 116 of
-  before are gone (317,952 to 318,011). The warnings `PATH_NOT_FOLLOWED` are 1,895 (1,893 before) and
+- On the eight public codebases the analysis finds 142 references it did not find before, at 59 places, and 116 of
+  before are gone (317,952 to 317,978). The warnings `PATH_NOT_FOLLOWED` are 1,896 (1,893 before) and
   `RELATIONSHIP_GUESSED` 326 (330). Each place was read beside its code. Most of what is gone are fields that a query
-  builder was read with on the object of another use, and objects that were `possible` and are named now. In NPSP, the
-  rules of a filter, which are made at many places with an object and a field each, are now read with their pairs (33
-  references, one warning less). In PMM the warnings rise from 37 to 44: a member that makes its query builder now reads
-  the object, and a child relationship of the query that is not known is a warning of its own. Eight of the new
-  references are wrong, by limits that stay: a field that a query builder adds only where a call asks for it, at two
-  places where a member makes the builder and does not ask, and `Name` and `RecordTypeId` of three objects at a place
-  where record 0259 already crossed the objects and the fields of a field mapping
-  ([reference-sample.md](../research/gate/reference-sample.md), section "Record 0261"). The number of a round in point
-  9 and points 10 and 11 move no reference and no warning of these codebases as a repository is analysed: the
-  measurement on the org found their forms, and four tests hold them, which fail without them. Without the model of the
-  standard objects, as the draws of the samples see the codebases, five wrong references of record 0259 go by points 10
-  and 11, conditions of one use of a query builder on the object of another. With the model, four of them stay: it
-  knows their fields on those objects, and a field that its object has is not sorted out.
+  builder was read with on the object of another use, and objects that were `possible` and are named now. In PMM the
+  warnings rise from 37 to 44: a member that makes its query builder now reads the object, and a child relationship of
+  the query that is not known is a warning of its own. Eight of the new references are wrong, by limits that stay: a
+  field that a query builder adds only where a call asks for it, at two places where a member makes the builder and
+  does not ask, and `Name` and `RecordTypeId` of three objects at a place where record 0259 already crossed the objects
+  and the fields of a field mapping ([reference-sample.md](../research/gate/reference-sample.md), section "Record
+  0261"). The number of a round in point 9 and points 10 and 11 move no reference and no warning of these codebases as
+  a repository is analysed: the measurement on the org found their forms, and four tests hold them, which fail without
+  them. Without the model of the standard objects, as the draws of the samples see the codebases, five wrong references
+  of record 0259 go by points 10 and 11, conditions of one use of a query builder on the object of another. With the
+  model, four of them stay: it knows their fields on those objects, and a field that its object has is not sorted out.
+- Two methods of a rule of a filter of NPSP are read as before the change, with 26 references. Only a rule that the
+  code makes from a record runs them, and the object and the field that another class gives the rules it makes, at many
+  places, are none of such a rule (point 4, a text that several members give). Read with those, the two methods would
+  have 33 references more, which look right and are of code that never runs.
 - An analysis made before this change has to be made again (`orglens analyse <source>`). On the machine that the author
-  measured on, NPSP takes 79 seconds and 1.7 GB (74 seconds and 1.9 GB before) and PMM 47 seconds and 1.2 GB (39 seconds
+  measured on, NPSP takes 78 seconds and 1.8 GB (69 seconds and 2.0 GB before) and PMM 50 seconds and 1.3 GB (39 seconds
   and 1.0 GB). The others take as long as before.
 - The change is measured on a copy of the snapshots of the org before it is merged. Nothing of that org is in the
   repository.
