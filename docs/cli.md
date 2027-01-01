@@ -1219,7 +1219,10 @@ asked for, a map of texts the value of the key, and a method that gives a part o
 [0259](adr/0259-a-variable-of-a-class-holds-what-the-code-gives-it.md)). An object that a member makes with `new`, or
 that a call gives back to it, is read with what that member gives its variables, and what one record of custom metadata
 gives two variables of an object stays together (decision record
-[0261](adr/0261-an-object-is-read-with-what-the-code-that-makes-it-gives-it.md)). A field of a record of a custom metadata type that holds a text gives the texts
+[0261](adr/0261-an-object-is-read-with-what-the-code-that-makes-it-gives-it.md)). What a method does with the variables
+of its object, as `run()` of a class that puts a query together, is read at each call on an object that the code makes
+at a known place, and the member that calls it refers to what that object holds there (decision record
+[0263](adr/0263-a-class-that-uses-what-it-holds-is-read-for-each-use.md)). A field of a record of a custom metadata type that holds a text gives the texts
 that the records of the snapshot hold, and a field set that the code names reads the fields it shows (decision record
 0092). A field that no file of the snapshot defines, as in a repository that holds the records of a type and not each of
 its fields, holds the values that the files of the records give the type `xsd:string`, with a part that is not known

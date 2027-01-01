@@ -3400,10 +3400,10 @@ function inOneMode(texts: readonly ParsedText[]): readonly ParsedText[] {
 }
 
 /** What the resolver needs of a reader of Apex: to read a query or a search that is a text. */
-export type TextReader = Pick<ApexReader, 'parseQuery' | 'parseSearch'>;
+type TextReader = Pick<ApexReader, 'parseQuery' | 'parseSearch'>;
 
 /** What the Visualforce pages and components of a snapshot say of Apex: their controllers, folded, and `words`. */
-export interface PagesInput extends PageWords {
+interface PagesInput extends PageWords {
   /** The classes that are a controller or an extension, by the last name of each, folded. */
   readonly classes: ReadonlySet<string>;
 }
@@ -10953,8 +10953,8 @@ class Resolver implements ApexResolver {
   private textsOfCall(method: MethodInfo, texts: Texts, through: ObjectReached | 'this'): Texts {
     const told = new Map<ObjectReached, ObjectReached>();
     const named = (object: ObjectReached): ObjectReached | undefined => {
-      if (object.from !== method.key) return undefined;
-      const { from: _, ...rest } = object;
+      const { from, ...rest } = object;
+      if (from !== method.key) return undefined;
       const now = told.get(object) ?? { ...rest, ...this.onWhich(through) };
       told.set(object, now);
       return now;
@@ -14413,10 +14413,10 @@ class Resolver implements ApexResolver {
       const now = isOfObject && one === undefined && key === undefined ? this.heldNow(through, held) : undefined;
       // A name of it stands where the method reads the variable, as one that the class holds.
       // A variable that the code set to `null` holds no text: it reads as a text of no character.
-      if (now !== undefined) {
+      if (now !== undefined && held !== undefined) {
         const texts = now.length === 0 ? [[]] : now;
         if (place === undefined) return [listOf(loosened(texts, true))];
-        const number = this.numberHeld(held as HeldVar, undefined);
+        const number = this.numberHeld(held, undefined);
         const each = holdingEach(texts, number, through);
         // Of several texts, the variables that the member does not follow say which of them goes with which.
         const list = each.length > 1 ? this.heldListOf(variable, key, given, undefined, through, ofClass) : undefined;
@@ -14957,7 +14957,7 @@ class Resolver implements ApexResolver {
   /** Notes what the code puts into a map that a static variable keeps (`objectsKept`). */
   private noteKept(map: Expr, key: Value, arg: Expr, { object }: Value): void {
     const { keeping } = this;
-    if (keeping === undefined || keeping.from !== this.context.from || this.mapOfClass(map) !== keeping.map) return;
+    if (keeping?.from !== this.context.from || this.mapOfClass(map) !== keeping.map) return;
     const { of, made } = object ?? {};
     if (of === undefined || made === undefined || !Resolver.isText(key)) {
       keeping.open = true;
@@ -14970,7 +14970,7 @@ class Resolver implements ApexResolver {
   private endsWithKept(): void {
     const { keeping } = this;
     const { from, followed, texts, under: conditions = [] } = this.context;
-    if (keeping === undefined || keeping.from !== from || this.context.ended === true) return;
+    if (keeping?.from !== from || this.context.ended === true) return;
     for (const { of, ends } of keeping.found) {
       const mark = followed?.get(`object ${String(of)}`);
       if (mark === undefined || texts.has(mark)) ends.push({ of: this.allHeldNow({ of }), under: conditions });
@@ -15028,7 +15028,6 @@ class Resolver implements ApexResolver {
       const member = this.members.get(key);
       if (member === undefined || (this.isTest(key) && !ofTests)) continue;
       const fine = new Set<Expr>();
-      let puts = false;
       // What a getter of the variable itself gives back is the map.
       if (key === map.key) {
         for (const body of bodiesOf(member.part.syntax)) {
@@ -15037,22 +15036,23 @@ class Resolver implements ApexResolver {
           });
         }
       }
-      let isOther = false;
+      const does = { put: false, other: false };
       this.eachOf(member, (expr, locals) => {
         const isMap = (one: Expr): boolean => this.varNamed(one, member.holder, (each) => locals.has(each)) === map;
         if (expr.kind === 'call' && expr.target !== undefined && ASKS_OF_A_MAP.has(foldName(expr.name.text))) {
           fine.add(expr.target);
-          if (foldName(expr.name.text) === 'put' && isMap(expr.target)) puts = true;
+          if (foldName(expr.name.text) === 'put' && isMap(expr.target)) does.put = true;
         } else if (expr.kind === 'assign' && isNew(expr.right)) fine.add(expr.left);
         else if (expr.kind === 'binary' && [expr.left, expr.right].some(isNullLiteral)) {
           fine.add(expr.left);
           fine.add(expr.right);
         } else if ((expr.kind === 'name' || expr.kind === 'dot') && foldName(expr.name.text) === name) {
-          if (!fine.has(expr) && (isMap(expr) || (expr.kind === 'dot' && expr.target.kind === 'dot'))) isOther = true;
+          if (!fine.has(expr) && (isMap(expr) || (expr.kind === 'dot' && expr.target.kind === 'dot')))
+            does.other = true;
         }
       });
-      if (isOther) return undefined;
-      if (puts) putting.push(key);
+      if (does.other) return undefined;
+      if (does.put) putting.push(key);
     }
     return putting;
   }
@@ -15154,22 +15154,22 @@ class Resolver implements ApexResolver {
       const giver = this.members.get(key);
       if (giver === undefined || keepers.includes(key) || (this.isTest(key) && !ofTests)) return true;
       const isConstructor = this.methods.get(key)?.name === '<init>';
-      let isOther = false;
+      const gives = { other: false };
       this.eachOf(giver, (expr, locals) => {
         const to = expr.kind === 'assign' ? expr.left : undefined;
         if ((to?.kind !== 'name' && to?.kind !== 'dot') || foldName(to.name.text) !== name) return;
         const named = this.varNamed(to, giver.holder, (one) => locals.has(one));
         if (named !== undefined) {
-          if (named === member && !isConstructor) isOther = true;
+          if (named === member && !isConstructor) gives.other = true;
           return;
         }
         if (to.kind === 'name') return;
         const type = this.typeOfName(to.target, giver);
         if (type === 'new') return;
         if (type === undefined || this.isKindOf(type, member.owner) || this.isKindOf(member.owner, type))
-          isOther = true;
+          gives.other = true;
       });
-      return !isOther;
+      return !gives.other;
     });
   }
 
@@ -15181,11 +15181,11 @@ class Resolver implements ApexResolver {
     if (expr.kind !== 'name') return undefined;
     const name = foldName(expr.name.text);
     const types: (ClassInfo | undefined)[] = [];
-    let isNew = true;
+    const inits: (Expr | undefined)[] = [];
     const add = (ref: TypeRef, init: Expr | undefined): void => {
       const type = this.resolveType(ref, holder);
       types.push(type.k === 'instance' ? type.cls : undefined);
-      isNew &&= init?.kind === 'new';
+      inits.push(init);
     };
     const bodies = bodiesOf(part.syntax);
     if (part.syntax.kind === 'method')
@@ -15198,7 +15198,7 @@ class Resolver implements ApexResolver {
     }
     const [first, ...others] = types;
     if (first === undefined || others.some((one) => one !== first)) return undefined;
-    return isNew && !assignments(bodies).has(name) ? 'new' : first;
+    return inits.every((init) => init?.kind === 'new') && !assignments(bodies).has(name) ? 'new' : first;
   }
 
   /** What the variables of an object hold at the place that is read, as far as the member follows them. */
@@ -15656,7 +15656,7 @@ class Resolver implements ApexResolver {
   } {
     const before = this.belowOf.get(key);
     if (before !== undefined) return before;
-    let isWhole = true;
+    const notDone = new Set<ComponentKey>();
     const ofOwn = new Set<number>();
     const ofOthers = new Set<number>();
     const ownCalls = new Set([key]);
@@ -15674,7 +15674,7 @@ class Resolver implements ApexResolver {
       for (const { id } of alone.given) give(id, true);
       const worked = this.workPath.length === 0 ? this.work(one) : this.works.get(one);
       if (worked === undefined || worked === 'working') {
-        isWhole = false;
+        notDone.add(one);
         return;
       }
       const put = [
@@ -15695,7 +15695,7 @@ class Resolver implements ApexResolver {
       for (const one of all) go(one, false);
       for (const one of onNew) if (!all.has(one)) go(one, true);
     }
-    if (isWhole) this.belowOf.set(key, { ofOwn, ofOthers });
+    if (notDone.size === 0) this.belowOf.set(key, { ofOwn, ofOthers });
     return { ofOwn, ofOthers };
   }
 
@@ -16710,7 +16710,7 @@ class Resolver implements ApexResolver {
       if (object !== undefined) {
         // Of an object that a text which was read names, a text of which nothing more is not known adds nothing.
         const isNamed = isOfMethod
-          ? samePlace(object.at, replay?.at ?? NOWHERE)
+          ? samePlace(object.at, replay.at)
           : covered && left === undefined && objects.has(foldName(object.name));
         if (!isNamed) this.possible(left?.at ?? object.at, 'reads', object.name, left !== undefined);
         // Where the whole text is known, or no place of what is not known of it, the names in it are lost, and nothing
