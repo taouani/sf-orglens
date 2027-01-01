@@ -12,6 +12,7 @@
 - Changed by: [0098](0098-an-answer-takes-a-class-with-its-members.md), in three points, for Apex: a member of a class that is found brings its class, a result of the same depth that is not walked from until a reference of its own finds it, and an initialiser brings the constructors of its class, which are; with `--outgoing`, a class that is found is followed from its members; and the reference of a class found through a member starts at that member, not at the class
 - Changed by: [0076](0076-a-component-is-of-a-package-where-the-org-lists-it-as-one.md), in two points: an answer about what refers to a component leaves out a result that is a component of a managed package, counts it in `packagesLeftOut` and walks on through it, unless `--packages` keeps it; and a component of a package that the org listed and Salesforce did not hand out makes no type partial where the answer does not count it
 - Changed by: [0218](0218-a-field-as-an-account-shows-it-finds-the-field-of-the-contact.md), in its part "Naming the component": a custom field of the contact is also found by the name an account, a person account or a business account shows it by, `Account.Level__pc`, where the snapshot holds nothing of that name
+- Changed by: [0262](0262-a-command-that-reads-brings-an-older-database-up-to-date.md), in one point: `impact` about one component brings a database of an older schema up to date before it answers, and no longer ends with `STORE_OUTDATED`
 
 ## Context
 

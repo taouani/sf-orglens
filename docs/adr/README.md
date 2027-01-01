@@ -274,6 +274,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0259](0259-a-variable-of-a-class-holds-what-the-code-gives-it.md)                  | A variable of a class holds what the code gives it                                                                       | Accepted                                                               |            |
 | [0260](0260-a-relationship-to-several-objects-reads-the-field-of-each.md)           | A relationship to several objects reads the field of each                                                                | Accepted                                                               |            |
 | [0261](0261-an-object-is-read-with-what-the-code-that-makes-it-gives-it.md)         | An object is read with what the code that makes it gives it                                                              | Accepted                                                               |            |
+| [0262](0262-a-command-that-reads-brings-an-older-database-up-to-date.md)            | A command that only reads brings a database of an older version up to date                                               | Accepted                                                               |            |
 
 ## Writing a record
 

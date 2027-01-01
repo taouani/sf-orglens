@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DISK, removeOf, sizeOnDisk, type DiskSystem, type RemovalProgress } from '../src/api/removal.ts';
 import { openWorkspace, type Workspace } from '../src/api/workspace.ts';
 import { putBlob } from '../src/store/blobs.ts';
+import { MIGRATIONS } from '../src/store/migrate.ts';
 import { openStore, type Store } from '../src/store/open.ts';
 import { ensureSource, insertSnapshot, type SnapshotStatus } from '../src/store/snapshots.ts';
 import { createRepo, PROJECT_JSON, projectFiles, type TestRepo } from './helpers/git-repo.ts';
@@ -436,17 +437,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(await answers(workspace, 'work', 1)).toEqual(answered);
     });
 
-    it('says what it would delete without changing a database of an older version', async () => {
+    it('brings a database of an older version up to date before it says what it would delete', async () => {
       const { workspace, database } = await setUp();
-      await workspace.snapshot('work');
-      const version = using(database, (store) => {
-        store.run(`PRAGMA user_version = ${String(store.schemaVersion - 1)}`);
-        return store.schemaVersion - 1;
-      });
+      mkdirSync(join(database, '..'), { recursive: true });
+      openStore({ path: database, driver, migrations: MIGRATIONS.slice(0, -1) }).close();
+      // Saying what would be deleted only reads, and reads as every command that only reads (decision record 0262).
       expect(await failure(() => workspace.snapshots.delete({ snapshots: [1], dryRun: true }))).toMatchObject({
-        code: 'STORE_OUTDATED',
-        details: { found: version },
+        code: 'SNAPSHOT_NOT_FOUND',
       });
+      expect(using(database, (store) => store.migrated)).toEqual({ from: MIGRATIONS.length, to: MIGRATIONS.length });
     });
 
     it('removes the files an interrupted snapshot of an org left beside the database', async () => {
