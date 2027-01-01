@@ -315,6 +315,24 @@ export const isGivenToCustomObjects = (object: string, field: string): boolean =
   (/__c$/i.test(object) && FIELDS_OF_CUSTOM_OBJECTS.has(foldName(field))) ||
   (/__share$/i.test(object) && FIELDS_OF_SHARE_OBJECTS.has(foldName(field)));
 
+/** Whether Salesforce gives a field of this name to every custom object, or to the share object of each. */
+export const isGivenToSome = (field: string): boolean =>
+  FIELDS_OF_CUSTOM_OBJECTS.has(foldName(field)) || FIELDS_OF_SHARE_OBJECTS.has(foldName(field));
+
+/**
+ * Whether an object has a field of this name only in an org that uses what it is for, such as record types or several
+ * currencies: a model made of another org does not say that the object lacks it (decision record 0263).
+ */
+export const isOfSomeOrgs = (field: string): boolean =>
+  /^(connectionreceivedid|connectionsentid|currencyisocode|division|recordtypeid)$/.test(foldName(field));
+
+/**
+ * Whether the field is the lookup of the share object of a standard object to the record it shares, which has the name
+ * of that object, as `AccountShare.AccountId`: of a custom object it is `ParentId` (decision record 0263).
+ */
+export const isLookupOfShare = (object: string, field: string): boolean =>
+  /^[a-z][a-z0-9]*share$/i.test(object) && foldName(field) === `${foldName(object).slice(0, -'share'.length)}id`;
+
 /** Whether no custom object can have a field of this name: one without a suffix that Salesforce gives none (0257). */
 export const isOfNoCustomObject = (object: string, field: string): boolean =>
   /__c$/i.test(object) && !field.includes('__') && !FIELDS_OF_CUSTOM_OBJECTS.has(foldName(field));

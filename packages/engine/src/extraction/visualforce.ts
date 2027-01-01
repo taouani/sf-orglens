@@ -61,7 +61,15 @@ export interface PageFileReading extends BundleFileReading {
      * creates, by the name after the namespace, and whether the code builds the namespace (decision record 0209).
      */
     readonly started: readonly StartedAt[];
+    /** The words of its expressions, which can name a variable or a method of Apex. */
+    readonly words: PageWords;
   };
+}
+
+/** The words of the expressions of pages, folded: each that begins a path, and each after a dot (`{!first.below}`). */
+export interface PageWords {
+  readonly first: ReadonlySet<string>;
+  readonly below: ReadonlySet<string>;
 }
 
 /** A Lightning component that a call of Lightning Out names in a script (decision record 0209). */
@@ -216,6 +224,7 @@ function readVisualforce(
   const labels: NameAt[] = [];
   const included: NameAt[] = [];
   const started: StartedAt[] = [];
+  const words = { first: new Set<string>(), below: new Set<string>() };
   /** Where the values of `pageName` and `template` that hold an expression stand: a `$Page.Name` there is included. */
   const including: (readonly [number, number])[] = [];
   let stop = reading.stop;
@@ -259,7 +268,12 @@ function readVisualforce(
     /** What a warning shows of the text from an index to another, up to the end of its line. */
     const shownOf = (from: number, to: number): string =>
       `"${cut(/^[^\r\n]*/.exec(text.slice(from, to))?.[0] ?? '', LONGEST_TEXT_SHOWN)}"`;
-    const { globals, unclosed } = globalsIn(text);
+    const { globals, unclosed, written } = globalsIn(text);
+    for (const one of written) {
+      for (const [, dot, word = ''] of one.matchAll(/([.$]?)\b([A-Za-z]\w*)/g)) {
+        if (dot !== '$') words[dot === '.' ? 'below' : 'first'].add(foldName(word));
+      }
+    }
     for (const at of unclosed) {
       const { line, column } = nameAt('', at);
       issues.push({
@@ -322,7 +336,7 @@ function readVisualforce(
     apex: [],
     issues,
     whole: stop === null,
-    page: { classes, objects, components, resources, pages, labels, included, started },
+    page: { classes, objects, components, resources, pages, labels, included, started, words },
   };
 }
 
@@ -463,11 +477,13 @@ interface GlobalAt {
  * ends at its `}` outside a string, and an expression in it, `{!...}`, is a part of it, as Salesforce saves a page that
  * writes `{!IF({!a} != null, {!a}, '')}`. One that meets another `{` outside a string, or the end of the text, before
  * its end is not closed: nothing of it is read, and the next expression is looked for after its `{!`. A label of a
- * namespace of Salesforce gives nothing.
+ * namespace of Salesforce gives nothing. `written` is each expression as it is written, and of one that is not closed
+ * what follows on its line.
  */
-function globalsIn(text: string): { globals: GlobalAt[]; unclosed: number[] } {
+function globalsIn(text: string): { globals: GlobalAt[]; unclosed: number[]; written: string[] } {
   const globals: GlobalAt[] = [];
   const unclosed: number[] = [];
+  const written: string[] = [];
   for (let open = text.indexOf('{!'); open !== -1;) {
     const here: Omit<GlobalAt, 'end'>[] = [];
     let quote = 0;
@@ -512,13 +528,15 @@ function globalsIn(text: string): { globals: GlobalAt[]; unclosed: number[] } {
     }
     if (end === -1) {
       unclosed.push(open);
+      written.push(/^[^\r\n]*/.exec(text.slice(open))?.[0] ?? '');
       open = text.indexOf('{!', open + 2);
     } else {
       for (const one of here) globals.push({ ...one, end });
+      written.push(text.slice(open, end));
       open = text.indexOf('{!', end + 1);
     }
   }
-  return { globals, unclosed };
+  return { globals, unclosed, written };
 }
 
 /**

@@ -16,6 +16,11 @@
 export interface Pos {
   readonly line: number;
   readonly column: number;
+  /**
+   * Of a part of a text that the calls of a method give, where the text comes back from another method: what else of that
+   * text is not known stands at the same place, and is not theirs to say (decision record 0263).
+   */
+  readonly ofCalls?: true;
 }
 
 /** Where a declaration stands: from its first annotation or modifier to just after its last character. */

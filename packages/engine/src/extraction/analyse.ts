@@ -48,7 +48,7 @@ import {
   type ApexUnitReading,
   type TypeUse,
 } from './apex.ts';
-import { buildApexResolver, type ApexUnitInput } from './apex-resolver.ts';
+import { buildApexResolver, lastNameOf, type ApexUnitInput } from './apex-resolver.ts';
 import {
   auraReferences,
   controllersOf,
@@ -1195,8 +1195,17 @@ export function analyseSource(
     }
   }
   const events = policiesNotRead.length > 0 ? {} : { events: eventsOf };
+  // What the Visualforce pages and components of the snapshot say of Apex: the classes they have as a controller, and
+  // the words of their expressions.
+  const pages = { classes: new Set<string>(), first: new Set<string>(), below: new Set<string>() };
+  for (const { reading } of entries.flatMap(({ bundle = [] }) => bundle)) {
+    if (!('page' in reading)) continue;
+    for (const { name } of reading.page.classes) pages.classes.add(lastNameOf(name));
+    for (const word of reading.page.words.first) pages.first.add(word);
+    for (const word of reading.page.words.below) pages.below.add(word);
+  }
   const schema = buildApexSchema(fromFiles, options.descriptions, { records, fieldSets, ...events }, standard);
-  const apexResolver = buildApexResolver(apexUnits, schema, apexTypes, options.apex);
+  const apexResolver = buildApexResolver(apexUnits, schema, apexTypes, { reader: options.apex, pages });
   // The other readers walk a relationship that the description of its object names with one object to that object,
   // where no file says where it leads (decision record 0141). Apex reads the descriptions through its schema.
   const model = describedModel(fromFiles, schema);
