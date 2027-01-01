@@ -32,31 +32,44 @@ vi.mock('@sf-orglens/engine', async (original) => {
       options?: Engine.WorkspaceOptions,
     ): Promise<Engine.Workspace> => {
       const workspace = await engine.openWorkspace(locator, options);
-      /** The engine tells the client before the command answers. */
-      const told = <T>(answer: T): T => {
+      /** The engine tells the client before the command answers, or fails for another reason. */
+      const telling = <T>(command: () => Promise<T>): Promise<T> => {
         if (engineState.migrated !== null) options?.onStoreMigrated?.(engineState.migrated);
-        return answer;
+        return command();
       };
+      const { snapshots } = workspace;
       return {
         ...workspace,
-        status: async () => {
-          const report = await workspace.status();
-          const problem = engineState.refused;
-          if (problem === null) return told(report);
-          return {
-            ...report,
-            store: { ...report.store, state: 'outdated', schemaVersion: null, problem },
-            sources: report.sources.map((source) => ({
-              ...source,
-              snapshots: null,
-              latestSnapshot: null,
-              unfinishedSnapshot: null,
-            })),
-          };
-        },
+        status: () =>
+          telling(async () => {
+            const report = await workspace.status();
+            const problem = engineState.refused;
+            if (problem === null) return report;
+            return {
+              ...report,
+              store: { ...report.store, state: 'outdated', schemaVersion: null, problem },
+              sources: report.sources.map((source) => ({
+                ...source,
+                snapshots: null,
+                latestSnapshot: null,
+                unfinishedSnapshot: null,
+              })),
+            };
+          }),
+        snapshot: (...args) => telling(() => workspace.snapshot(...args)),
+        coverage: (...args) => telling(() => workspace.coverage(...args)),
+        analyse: (...args) => telling(() => workspace.analyse(...args)),
+        list: (...args) => telling(() => workspace.list(...args)),
+        impact: (...args) => telling(() => workspace.impact(...args)),
+        impactOfChanges: (...args) => telling(() => workspace.impactOfChanges(...args)),
+        access: (...args) => telling(() => workspace.access(...args)),
+        show: (...args) => telling(() => workspace.show(...args)),
+        compare: (...args) => telling(() => workspace.compare(...args)),
         snapshots: {
-          ...workspace.snapshots,
-          list: async (query) => told(await workspace.snapshots.list(query)),
+          ...snapshots,
+          list: (...args) => telling(() => snapshots.list(...args)),
+          delete: (...args) => telling(() => snapshots.delete(...args)),
+          compact: (...args) => telling(() => snapshots.compact(...args)),
         },
       };
     },
@@ -102,6 +115,29 @@ describe('a database that an older version of OrgLens wrote', () => {
     // A database of today is read without a word.
     engineState.migrated = null;
     expect((await orglens(dir, ['snapshots', 'list'])).stderr).toBe('');
+  });
+
+  it.each([
+    ['status'],
+    ['snapshot', 'work'],
+    ['snapshots', 'list'],
+    ['snapshots', 'delete', '1'],
+    ['snapshots', 'compact'],
+    ['analyse', 'work'],
+    ['coverage', 'work'],
+    ['list', 'ApexClass'],
+    ['impact', 'ApexClass:Invoice'],
+    ['impact', '--base', 'main', '--head', 'HEAD'],
+    ['access', 'ApexClass:Invoice'],
+    ['show', 'ApexClass:Invoice'],
+    ['compare', 'work', 'work'],
+  ])('is said by every command that opens the database: %s %s %s', async (...args) => {
+    const dir = dirs.next();
+    expect((await orglens(dir, ['init', '--name', 'test'])).code).toBe(0);
+    expect((await orglens(dir, ['source', 'add', 'work', '--kind', 'git'])).code).toBe(0);
+    engineState.migrated = { from: 24, to: 25 };
+    // Most of them find no snapshot, and fail after they said it.
+    expect((await orglens(dir, args.filter(Boolean))).stderr.split('\n')[0]).toBe(MIGRATED);
   });
 
   it('leaves the answer of --json as it is, and writes nothing beside it', async () => {

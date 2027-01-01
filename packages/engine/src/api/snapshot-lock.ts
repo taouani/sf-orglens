@@ -72,21 +72,27 @@ export function refuseMigrationWhileHeld(
   system: SnapshotLockSystem = SYSTEM,
 ): void {
   for (const { source, file } of locks) {
-    let holder: string;
+    let holder: string | undefined;
+    let cause: unknown;
     try {
       holder = whileBusyOnWindows(() => system.read(file), system).trim();
     } catch (error) {
       // The lock was given back in between.
       if (systemCode(error) === 'ENOENT') continue;
-      throw error;
+      // A lock that cannot be read, such as one of another user, can be held.
+      cause = error;
     }
-    if (/^[1-9][0-9]*$/.test(holder) && Number(holder) !== process.pid && isAlive(Number(holder))) {
+    if (
+      holder === undefined ||
+      (/^[1-9][0-9]*$/.test(holder) && Number(holder) !== process.pid && isAlive(Number(holder)))
+    ) {
       throw new EngineError(
         'SNAPSHOT_RUNNING',
         `Another process is taking a snapshot of the source "${source}", or is deleting snapshots, so the workspace database, which an older version of OrgLens wrote, cannot be brought up to date now.`,
         {
           hint: `Wait for it to end. If no other OrgLens command is running, delete ${file}.`,
           details: { source },
+          cause,
         },
       );
     }

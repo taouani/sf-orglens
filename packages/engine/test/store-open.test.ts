@@ -529,6 +529,18 @@ describe.each(DRIVERS)('openStore with $name', (driver) => {
     ]);
   });
 
+  it('leaves the schema version alone when it makes the file smaller after another process migrated the database', () => {
+    const path = newFile();
+    const old = openStore({ path, driver, migrations: [first] });
+    openStore({ path, driver, migrations: [first, second], readOnly: true }).close();
+    old.compact();
+    old.close();
+    const store = openStore({ path, driver, migrations: [first, second], readOnly: true });
+    expect(store).toMatchObject({ schemaVersion: 2, migrated: { from: 2, to: 2 } });
+    expect(tables(store)).toEqual(['a', 'b']);
+    store.close();
+  });
+
   describe('read-only', () => {
     it('reports a workspace that has no database yet, and creates nothing', () => {
       const path = newFile();
@@ -576,6 +588,61 @@ describe.each(DRIVERS)('openStore with $name', (driver) => {
       const current = openStore({ path, driver, migrations: [first], readOnly: true, asItIs: true });
       expect(current.migrated).toEqual({ from: 1, to: 1 });
       current.close();
+    });
+
+    it('closes every connection it opened, also where the migration is refused', () => {
+      const path = newFile();
+      openStore({ path, driver, migrations: [first] }).close();
+      let open = 0;
+      const counting: SqlDriver = {
+        ...driver,
+        open: (file, options) => {
+          const database = driver.open(file, options);
+          open += 1;
+          return {
+            ...database,
+            close: () => {
+              open -= 1;
+              database.close();
+            },
+          };
+        },
+      };
+      const older = { path, driver: counting, migrations: [first, second], readOnly: true };
+      const refuse = (): never => {
+        throw new EngineError('SNAPSHOT_RUNNING', 'not now');
+      };
+      expect(codeOf(() => openStore({ ...older, asItIs: true }))).toBe('STORE_OUTDATED');
+      expect(codeOf(() => openStore({ ...older, beforeMigration: refuse }))).toBe('SNAPSHOT_RUNNING');
+      expect(codeOf(() => openStore({ ...older, migrations: [first, broken] }))).toBe('STORE_MIGRATION_FAILED');
+      expect(open).toBe(0);
+      const store = openStore(older);
+      expect(store.migrated).toEqual({ from: 1, to: 2 });
+      // Only the one that reads is left.
+      expect(open).toBe(1);
+      store.close();
+      expect(open).toBe(0);
+    });
+
+    it('still says what it migrated where the open after it is told "busy" once', () => {
+      const path = newFile();
+      openStore({ path, driver, migrations: [first] }).close();
+      const busyOnce = new Error('busy');
+      let opened = 0;
+      const unlucky: SqlDriver = {
+        ...driver,
+        open: (file, options) => {
+          opened += 1;
+          // The first to read, the look and the one that writes are open before the one that reads what was migrated.
+          if (opened === 4) throw busyOnce;
+          return driver.open(file, options);
+        },
+        isBusy: (cause) => cause === busyOnce || driver.isBusy(cause),
+      };
+      const store = openStore({ path, driver: unlucky, migrations: [first, second], readOnly: true });
+      expect(opened).toBe(5);
+      expect(store.migrated).toEqual({ from: 1, to: 2 });
+      store.close();
     });
 
     it('says why it has to write where it cannot migrate a database because it cannot write to it', () => {

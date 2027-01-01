@@ -469,7 +469,7 @@ function workspaceLogger(paths: WorkspacePaths): Logger {
 /**
  * Opens the database of a workspace for a command. A database that an older version of OrgLens wrote is brought up
  * to date first, also for a command that only reads, unless `asItIs` is set (decision record 0262). That is refused
- * while another process takes a snapshot of an org or deletes snapshots. It is written to the log of the workspace
+ * while another process holds the lock of an org or a sandbox. It is written to the log of the workspace
  * and told to `onMigrated`.
  */
 function openDatabase(
@@ -493,8 +493,13 @@ function openDatabase(
   const { from, to } = store.migrated;
   // A database that was created has no older form.
   if (from > 0 && from < to) {
-    workspaceLogger(paths).info('store.migrated', { from, to });
-    options.onMigrated?.({ from, to });
+    try {
+      workspaceLogger(paths).info('store.migrated', { from, to });
+      options.onMigrated?.({ from, to });
+    } catch (error) {
+      store.close();
+      throw error;
+    }
   }
   return store;
 }
@@ -539,7 +544,8 @@ export async function inspectStore(
 ): Promise<{ store: StoreStatus; snapshots: ReadonlyMap<string, SourceSnapshots> | null }> {
   const base = { file: DATABASE_FILE, driver: config.store.driver };
   const snapshots = new Map<string, SourceSnapshots>();
-  const sizeBytes = existsSync(paths.databaseFile) ? statSync(paths.databaseFile).size : null;
+  /** Read where it is reported: bringing the database up to date can change it. */
+  const sizeOf = (): number | null => (existsSync(paths.databaseFile) ? statSync(paths.databaseFile).size : null);
   try {
     const store = openDatabase(paths, await resolveDriver(config.store.driver), { ...options, readOnly: true });
     try {
@@ -585,7 +591,7 @@ export async function inspectStore(
         });
       }
       return {
-        store: { ...base, state: 'ready', schemaVersion: store.schemaVersion, sizeBytes, problem: null },
+        store: { ...base, state: 'ready', schemaVersion: store.schemaVersion, sizeBytes: sizeOf(), problem: null },
         snapshots,
       };
     } finally {
@@ -595,7 +601,7 @@ export async function inspectStore(
     if (!isEngineError(error)) throw error;
     const state = STORE_STATES[error.code] ?? 'unusable';
     return {
-      store: { ...base, state, schemaVersion: null, sizeBytes, problem: error.message },
+      store: { ...base, state, schemaVersion: null, sizeBytes: sizeOf(), problem: error.message },
       // A database that does not exist holds no snapshot. Of any other that could not be read, nothing is known.
       snapshots: state === 'missing' ? snapshots : null,
     };

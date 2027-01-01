@@ -226,10 +226,13 @@ describe('a migration of the database while a snapshot of an org is taken (decis
     expect(() => {
       refuseMigrationWhileHeld(locks, system);
     }).not.toThrow();
-    // Another failure of the system is not taken for a free lock.
-    writeFileSync(paths.snapshotLockFile('prod'), '1\n');
+    // A lock that cannot be read, such as one of another user, is not taken for a free one.
+    writeFileSync(paths.snapshotLockFile('prod'), '999999999\n');
     expect(() => {
       refuseMigrationWhileHeld(locks, refusing('linux', 'EACCES', { read: 1 }).system);
-    }).toThrow('EACCES');
+    }).toThrow('cannot be brought up to date now.');
+    expect(() => {
+      refuseMigrationWhileHeld(locks, refusing('linux', 'EACCES', {}).system);
+    }).not.toThrow();
   });
 });

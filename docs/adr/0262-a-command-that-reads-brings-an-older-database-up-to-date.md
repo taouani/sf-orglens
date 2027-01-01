@@ -50,31 +50,40 @@ nothing is read or analysed again.
    not at all with `--json`. The answer on the standard output is the same as for a database of today, in both forms.
    A command that writes says the line too. A database that is created is not an older one, and nothing is said of it.
 3. **It is refused only where it cannot be done.**
-   - Where the database, or the folder it is in, cannot be written, the error is `STORE_OUTDATED`. Its message says
-     that the database is of an older version and cannot be brought up to date because it cannot be written, so that
-     nobody has to ask why a command that reads needs to write. `details.reason` holds what the system said.
+   - Where the file of the database cannot be written, the error of a command that only reads is `STORE_OUTDATED`. Its
+     message says that the database is of an older version and cannot be brought up to date because it cannot be
+     written, so that nobody has to ask why a command that reads needs to write. `details.reason` holds what the
+     system said. Where the folder cannot be written, SQLite cannot create the files it needs beside the database, and
+     fails before the version is known: that stays `STORE_FAILED`, as for a database of today
+     ([0026](0026-workspace-database.md)). So does a command that writes.
    - Where another command holds the write lock, the command waits for the busy timeout of five seconds and then
      ends with `STORE_BUSY`, as a command that writes does. A migration that another process made meanwhile is found
      done, and nothing is said.
-   - Where another process takes a snapshot of an org or a sandbox, or deletes snapshots, the error is
-     `SNAPSHOT_RUNNING`, and the database stays as it was. Such a process holds the lock of its source
-     ([0032](0032-reading-an-org.md), [0250](0250-a-command-deletes-snapshots.md)) and keeps its connection to the
-     database open for as long as it runs, which can be an hour. If it is of the older version, it would go on
-     writing rows of the older form into a database of the newer one. A process of this version has migrated the
-     database itself, so the question does not arise for it. The store asks before it migrates
-     (`beforeMigration`), and the workspace answers by looking at the lock files of the data folder
-     (`refuseMigrationWhileHeld`): a lock whose process is alive and is not this one refuses. No lock is taken. This
-     holds for every command that would migrate, also one that writes, which before this record migrated without
-     looking.
+   - Where another process holds the lock of an org or a sandbox, the error is `SNAPSHOT_RUNNING`, and the database
+     stays as it was. A process that takes a snapshot of an org holds the lock of its source
+     ([0032](0032-reading-an-org.md)), and one that deletes snapshots holds that of every org and sandbox of the
+     workspace ([0250](0250-a-command-deletes-snapshots.md)). Each keeps its connection to the database open for as
+     long as it runs, which can be an hour. If it is of the older version, it would go on writing rows of the older
+     form into a database of the newer one. A process of this version has migrated the database itself, so the
+     question does not arise for it. The store asks before it migrates (`beforeMigration`), and the workspace answers
+     by looking at the lock files of the data folder (`refuseMigrationWhileHeld`): a lock whose process is alive and
+     is not this one refuses, and so does one that cannot be read. No lock is taken. This holds for every command that
+     would migrate, also one that writes, which before this record migrated without looking.
 4. **`doctor` changes nothing.** It opens the database with `asItIs`, reports one of an older version as `outdated`
-   with a warning, as before, and says that the next command that reads or writes brings it up to date. The `source`
-   commands do not open the database.
+   with a warning, as before, and says that the next command that reads or writes brings it up to date. The process
+   trial (`trial/process`), whose plan promises that it changes nothing in the workspace it reads, opens it in the same
+   way. The `source` commands do not open the database.
 5. **`status` brings the database up to date like every command, and says nothing it does not know.** So `outdated`
    is its state only where the migration was refused, and `problem` says why. Where the database could not be read,
    in every state but `ready` and `missing`, `snapshots` of each source is `null` and the table says `not read`,
    where it said `0` and `none`. A database that does not exist holds no snapshot, and `0` stays right for it.
 6. **`init` says what it migrated.** Its result has `migrated`, the two versions or `null`, and its text names the
    migration in place of "Nothing was changed".
+7. **Making the file smaller no longer writes the schema version.** `snapshots delete` and `snapshots compact` wrote the
+   version they had found when they opened the database back into it, to put a page into its log. Where another process
+   had migrated the database since, that took the version back while the tables stayed as they were, and every later
+   command failed on a migration that was already made. It was possible before this record, and would have become
+   likelier by it. They write the mark of the file now, which never changes. No published version has the line.
 
 ## Other ways
 
@@ -99,7 +108,7 @@ nothing is read or analysed again.
 
 - A workspace is usable by the first command after an update. The hint of `STORE_OUTDATED` no longer names commands.
 - A command that only reads can now change the database file, once per update, and needs the right to write to it
-  then. A workspace on a medium that cannot be written can be read by the version that wrote it, and by no later one.
+  then. A file that may not be written is read by the version that wrote it, and by no version with a newer schema.
 - An older version of OrgLens refuses the database after the first command of a newer one, with `STORE_NEWER`, where
   before that took a command that writes. Two versions used in turn on one workspace meet it sooner.
 - `snapshots` of a source in the answer of `status` can be `null`. A client that adds the counts has to look.
@@ -110,6 +119,10 @@ nothing is read or analysed again.
 
 ## What stays
 
+- In a workspace that declares and holds no org and no sandbox, a process that deletes snapshots holds no lock, and the
+  database is migrated beside it. It ends well, by point 7, where it is of a version from this record on. A
+  build of the days between record [0250](0250-a-command-deletes-snapshots.md) and this one, which was never
+  published, takes the schema version back.
 - A process of the older version that keeps the database open and holds no lock is not noticed: `analyse`, or a
   snapshot of a repository, which take seconds to a few minutes. It goes on with statements of the older form, which
   fail with `STORE_FAILED` where a table they name changed, and write rows without the new columns where none did.

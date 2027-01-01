@@ -114,6 +114,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
     const paths = workspacePaths(dir);
     const config = inspectConfig(paths, env);
     if (!config.ok) throw new Error('The configuration must be valid.');
+    await (await openWorkspace({ root: dir, env })).sources.add({ name: 'prod', kind: 'org' });
     const database = new DatabaseSync(paths.databaseFile);
     database.exec('PRAGMA user_version = 99');
     database.close();
@@ -125,6 +126,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
     });
     const status = await (await openWorkspace({ root: dir, env })).status();
     expect(status.store.state).toBe('newer');
+    expect(status.sources).toMatchObject([{ name: 'prod', snapshots: null, latestSnapshot: null }]);
   });
 
   /** A workspace with one source whose database is as the version before the last migration left it, with no snapshot. */
@@ -174,13 +176,37 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
     expect(status.sources).toMatchObject([{ name: 'prod', snapshots: 0, latestSnapshot: null }]);
     expect(told).toEqual([migration]);
 
+    // A client that fails on being told leaves no connection open: Windows could not remove the folder then.
+    const failing = olderWorkspace();
+    const refusal = new Error('not written');
+    const client = await openWorkspace(
+      { root: failing.dir, env },
+      {
+        onStoreMigrated: () => {
+          throw refusal;
+        },
+      },
+    );
+    await expect(client.snapshots.list()).rejects.toThrow('not written');
+    expect(await client.snapshots.list()).toEqual({ snapshots: [] });
+
     // `status` does so too, and so does a command that writes.
-    for (const command of ['status', 'compact'] as const) {
+    for (const command of ['status', 'compact', 'snapshot'] as const) {
       const other = olderWorkspace();
       const again: unknown[] = [];
       const opened = await openWorkspace({ root: other.dir, env }, { onStoreMigrated: (one) => again.push(one) });
-      if (command === 'status') expect((await opened.status()).store.state).toBe('ready');
-      else await opened.snapshots.compact();
+      if (command === 'status') {
+        const { store } = await opened.status();
+        // The size is that of the database as it is now.
+        expect(store).toMatchObject({ state: 'ready', sizeBytes: statSync(other.database).size });
+      }
+      if (command === 'compact') await opened.snapshots.compact();
+      if (command === 'snapshot') {
+        mkdirSync(join(other.dir, 'project', 'force-app'), { recursive: true });
+        writeFileSync(join(other.dir, 'project', 'sfdx-project.json'), '{"packageDirectories":[{"path":"force-app"}]}');
+        await opened.sources.add({ name: 'work', kind: 'git', repo: 'project' });
+        expect(await opened.snapshot('work')).toMatchObject({ snapshot: { id: 1, files: 0 } });
+      }
       expect(again).toEqual([migration]);
       expect(migrationsLogged(other.dir)).toEqual([migration]);
     }

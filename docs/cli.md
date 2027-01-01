@@ -70,11 +70,12 @@ What the help texts do not say:
   version of OrgLens refuses the database from then on, with `STORE_NEWER`. The `source` commands do not open the
   database, and `doctor` leaves it as it is: it reports such a database as `outdated`, with a warning.
 - A database of an older version is not brought up to date in three cases, and a command that needs it ends with an
-  error. Where the database, or the folder it is in, cannot be written, the error is `STORE_OUTDATED`, and says so.
-  Where another command is writing, the command waits five seconds and then ends with `STORE_BUSY`, as a command that
-  writes does. Where another process is taking a snapshot of an org or a sandbox, or is deleting snapshots, the error
-  is `SNAPSHOT_RUNNING`, also for a command that writes: that process can be of the older version, keeps the database
-  open until it is done, and would go on writing into a database of another form.
+  error. Where its file cannot be written, the error of a command that only reads is `STORE_OUTDATED`, and says so;
+  that of a command that writes is `STORE_FAILED`, and so is every error about a folder that cannot be written. Where
+  another command is writing, the command waits five seconds and then ends with `STORE_BUSY`, as a command that writes
+  does. Where another process is taking a snapshot of an org or a sandbox, or is deleting snapshots in a workspace that
+  has one, the error is `SNAPSHOT_RUNNING`, also for a command that writes: that process can be of the older version,
+  keeps the database open until it is done, and would go on writing into a database of another form.
 - `status` reports a database that is missing, outdated, newer, foreign or busy as the `state` of the store, and
   still exits with `0`: the command did what it was asked to do. It brings a database of an older version up to date
   as every command does, so `outdated` is the state only where it could not, and `problem` says why. Where the

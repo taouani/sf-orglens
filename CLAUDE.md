@@ -1174,9 +1174,10 @@ packages/cli   the `orglens` binary                            imports only `@sf
   until it is closed, so that an answer is of one state of the database. Nothing is deleted by itself.
 - Every command that opens the database of an older version of OrgLens brings it up to date first, also one that only
   reads (`openDatabase` of `api/workspace.ts`, `openStore` with `readOnly`, decision record 0262), and the command line
-  says so in one line on the standard error stream, not with `--json`. It is refused where the database cannot be
+  says so in one line on the standard error stream, not with `--json`. It is refused where the file cannot be
   written (`STORE_OUTDATED`), and while another live process holds the lock of a snapshot of an org
-  (`SNAPSHOT_RUNNING`). `doctor` opens it with `asItIs` and changes nothing. Where `status` could not read the
+  (`SNAPSHOT_RUNNING`). `doctor` opens it with `asItIs` and changes nothing. Nothing but a migration writes the schema
+  version. Where `status` could not read the
   database, the snapshots of a source are `null`, never `0`.
 - Component keys never contain the org, the source or the snapshot.
 - Every reference carries its origin, a confidence tier (`confirmed`, `probable`, `possible`) and a source location.
