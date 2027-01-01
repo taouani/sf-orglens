@@ -1326,6 +1326,22 @@ export const GIVEN_BY_NONE: Text = [{ k: 'hole', at: undefined, of: 'text', nobo
 export const isGivenByNone = ([only, more]: Text): boolean =>
   only?.k === 'hole' && only.nobody === true && more === undefined;
 
+/** The sign that stands for what a member does not follow (`NOT_FOLLOWED`). No name of Apex holds it. */
+const NOT_FOLLOWED_SIGN = '\uE000';
+
+/**
+ * What stands for the text of a variable of an object where a member does not follow what the variable holds (decision
+ * record 0261): a way of the code that gave the variable something the member did not see leaves it.
+ */
+export const NOT_FOLLOWED: Texts = [[{ k: 'chars', text: NOT_FOLLOWED_SIGN, at: undefined }]];
+
+/** Whether a member follows what a variable of an object holds: on no way was it left open, and no text is left out. */
+export const isFollowed = (texts: Texts | undefined): texts is Texts =>
+  texts !== undefined &&
+  !texts.some((text) =>
+    text.some((piece) => (piece.k === 'chars' ? piece.text === NOT_FOLLOWED_SIGN : piece.others === true)),
+  );
+
 /**
  * Of the texts of one value, those that hold no variable that no code gives a text (`nobody`), where some do not. A part
  * that can be left out (`Part.only`) and holds such a variable is left out.
@@ -1454,6 +1470,25 @@ export function textsThrough(texts: Texts, through: ObjectReached): Texts {
   return withConditions(texts, told);
 }
 
+/**
+ * Texts whose conditions on `ties` are those of the object that the code reaches through something, and every other
+ * condition as it is: what one call ties together of what it gives that object, where the member that makes the call
+ * follows the object itself (decision record 0261). `undefined` where a text has such a condition from elsewhere, which
+ * would be taken for one of the object.
+ */
+export function tiesThrough(
+  texts: Texts,
+  ties: ReadonlySet<number>,
+  through: ObjectReached,
+  given: readonly Texts[],
+): Texts | undefined {
+  if (ties.size === 0) return texts;
+  if (given.some((all) => all.some((text) => conditionsOf(text).some((one) => ties.has(one.param))))) return undefined;
+  return withConditions(texts, (conditions) =>
+    conditions.map((one) => (ties.has(one.param) ? tieThrough(one, through) : one)),
+  );
+}
+
 /** Texts as `textsThrough` gives them, for the object itself to hold: a condition on the object is on its own again. */
 export function textsWithin(texts: Texts, { of }: ObjectReached): Texts {
   const isOfIt = ({ param }: Condition): boolean =>
@@ -1536,6 +1571,59 @@ function waysHeld(list: Texts, variable: number | undefined): readonly WayHeld[]
 }
 
 /**
+ * Who gives an item of the list of the variable `ofList` of an object: what stands on each of its pieces that says who
+ * gives such a list something. A piece of the item that the text of another object came with says who gave that one too,
+ * which is not who gives the item (decision record 0261).
+ */
+function ownGivers(item: Text, ofList: number): readonly Giver[] {
+  const param = GIVEN_BY - ofList;
+  const said = item.flatMap((piece) => {
+    const own = piece.under?.filter((one) => one.putBy === true && one.param === param) ?? [];
+    return own.length === 0 ? [] : [own.map(({ values: [giver = ''] }) => giver)];
+  });
+  const [first = [], ...more] = said;
+  return [...new Set(first)]
+    .filter((giver) => more.every((one) => one.includes(giver)))
+    .map((giver) => {
+      const [member = '', place] = giver.split(ON);
+      return { member, place };
+    });
+}
+
+/**
+ * The list of a variable of an object that the code makes at a known place, by who gives each item itself
+ * (`ownGivers`): the ways of the list that hold an item the object is given, without what another object is given. Where
+ * no way holds one and `untouched`, no call that the member which makes the object makes on it gives the list something
+ * and it hands the object to nothing, the object holds what every object of its class does, which can be nothing.
+ * `undefined` where the list says nothing of the object in this way.
+ */
+function listOfObject(
+  list: Texts,
+  ofList: number,
+  isHeld: (item: Text, givers: readonly Giver[]) => boolean,
+  tied: (held: Text) => Text,
+  untouched: boolean,
+): Texts | undefined {
+  const ways = waysHeld(list, undefined).map(({ before, items }) => {
+    const all = items.map(({ item, held }) => ({ item, held, givers: ownGivers(item, ofList) }));
+    return {
+      before,
+      // An item that the object is given, and not only one that every object of the class holds.
+      mine: all.some(({ item, givers }) => givers.length > 0 && isHeld(item, givers)),
+      items: all.filter(({ item, givers }) => isHeld(item, givers)),
+      every: all.filter(({ item, givers }) => givers.length === 0 && isHeld(item, givers)),
+    };
+  });
+  const own = ways.filter(({ mine }) => mine);
+  if (own.length === 0 && !untouched) return undefined;
+  const kept =
+    own.length > 0
+      ? own.map(({ before, items }) => ({ before, items }))
+      : ways.map(({ before, every }) => ({ before, items: every }));
+  return distinct(kept.map(({ before, items }) => [...before, ...listOf(items.map(({ held }) => tied(held)))]));
+}
+
+/**
  * What a variable of an object holds, where the code reaches the object through something (`Piece.through`): what one call
  * ties together of it is told from the same of another object. Of an object that the member `by` makes and hands to
  * nothing, what other members give such an object is left out. Of a variable that holds a text, `variable` is its number,
@@ -1547,6 +1635,8 @@ export function objectHolds(
   through: ObjectReached | undefined,
   variable?: number,
   holds: (item: Text) => boolean = () => true,
+  ofList?: number,
+  untouched = false,
 ): Texts | undefined {
   const { by: maker, made } = through ?? {};
   const isOfOther = ({ member, place }: Giver): boolean =>
@@ -1559,6 +1649,12 @@ export function objectHolds(
     told.set(piece.under, under);
     return writtenAs(piece, { ...piece, under });
   };
+  if (ofList !== undefined && variable === undefined && made !== undefined) {
+    const isHeld = (item: Text, givers: readonly Giver[]): boolean =>
+      (givers.length === 0 || !givers.every(isOfOther)) && holds(item);
+    const exact = listOfObject(list, ofList, isHeld, (held) => held.map(ofObject), untouched && maker !== undefined);
+    if (exact !== undefined) return exact;
+  }
   const ways = waysHeld(list, variable).map(({ before, items }) => ({
     before,
     items: items.flatMap(({ item, givers, held }) =>
@@ -1577,14 +1673,44 @@ export function objectHolds(
 /**
  * Whether the two texts of a pair are of values that nothing holds together: one of a variable of a class, the other of
  * another such variable or of a record of custom metadata, and no condition of the code is of both (decision record 0259).
- * That one place makes the object of both is no such condition: it can make one for each record.
+ * That one place makes the object of both is no such condition: it can make one for each record. With `given`, the
+ * second text is one that a call gives a method: nothing holds it together with what a variable of a class holds of the
+ * object the call is made on, which can be any that the variable is given (decision record 0261).
  */
-export function isCrossed([first, second]: readonly [Text, Text]): boolean {
+export function isCrossed([first, second]: readonly [Text, Text], given = false): boolean {
   const [a, b] = [conditionsOf(first), conditionsOf(second)];
   const isChosen = (all: readonly Condition[]): boolean => all.some((one) => one.record === true);
+  if (given && !isChosen(b)) return a.some(isOfOneObject);
   if (!isChosen(a) || !isChosen(b) || !(a.some(isOfOneObject) || b.some(isOfOneObject))) return false;
-  return !a.some((one) => !isPlace(one) && b.some((other) => one.param === other.param && one.record === other.record));
+  return !a.some((one) => !isPlace(one) && b.some((other) => isOfBoth(one, other)));
 }
+
+/**
+ * Whether two conditions, each of one of two texts, are one condition of the code that is of both. That the same calls
+ * give both texts is none where they are several: each call can give another of them, as where the texts are those of
+ * two variables of an object that the calls read from what a class holds (decision record 0261). That one variable holds
+ * one of several texts is of both: they are parts of the text that it holds.
+ */
+function isOfBoth(one: Condition, other: Condition): boolean {
+  if (one.param !== other.param || one.record !== other.record) return false;
+  if (!isOfCalls(one) || !isOfCalls(other) || one.values.length < 2) return true;
+  return one.values.length !== other.values.length || one.values.some((value) => !other.values.includes(value));
+}
+
+/** What the value of the condition begins with that a call gives something (`atCall`): no other begins so. */
+const AT_CALL = '\t';
+
+/** The condition, with the number `param`, that what a method gives is what the call at the place `call` gives. */
+export const atCall = (param: number, call: string): Condition => ({
+  param,
+  record: true,
+  is: true,
+  values: [`${AT_CALL}${call}`],
+  folded: false,
+});
+
+/** Whether a condition says which calls give something (`atCall`), and nothing else. */
+const isOfCalls = ({ is, values }: Condition): boolean => is && values.every((value) => value.startsWith(AT_CALL));
 
 /**
  * What chooses each text of a pair, as a key: the variables and the records that its conditions are on. Of an optional
@@ -1919,11 +2045,31 @@ export function under(texts: Texts, conditions: readonly Condition[]): Texts {
 
 /**
  * A text without the parts that the conditions it is made under rule out (`Part`): a part that is made under another
- * condition than the rest of the text is off where the two cannot hold at once.
+ * condition than the rest of the text is off where the two cannot hold at once. A part of an item of a list goes by the
+ * conditions of its item: those of two items need not hold at once, as where two members each give the list one (decision
+ * record 0261).
  */
 function settled(text: Text, of?: readonly (readonly Condition[])[]): Text {
   if (!text.some((piece) => piece.only !== undefined)) return text;
-  const conditions = of ?? [conditionsOf(text)];
+  if (of !== undefined || !text.some(isItem)) return settledAs(text, of ?? [conditionsOf(text)]);
+  const whole: Piece[] = [];
+  let item: Piece[] = [];
+  const ends = (): void => {
+    whole.push(...(item.some((piece) => piece.only !== undefined) ? settledAs(item, [conditionsOf(item)]) : item));
+    item = [];
+  };
+  for (const piece of text) {
+    if (!isItem(piece)) item.push(piece);
+    else {
+      ends();
+      whole.push(piece);
+    }
+  }
+  ends();
+  return whole;
+}
+
+function settledAs(text: Text, conditions: readonly (readonly Condition[])[]): Text {
   if (conditions.every((some) => some.length === 0)) return text;
   const isOut = new Map<readonly Condition[], boolean>();
   return text.map((piece) => {
@@ -2116,7 +2262,8 @@ export function saidOf(texts: Texts, test: (text: string) => boolean | undefined
   for (const text of texts) {
     const all = conditionsOf(text).filter((condition) => condition.record === true && condition.is);
     const condition = all.find((one) => one.param === own) ?? (all.length === 1 ? all[0] : undefined);
-    const value = known(text);
+    // The word that stands for a value that is `null` is no text that the code compares.
+    const value = isNull(text) ? NO_TEXT : known(text);
     const holds = value === undefined ? undefined : test(value);
     if (condition === undefined || value === undefined) {
       isEvery = false;
