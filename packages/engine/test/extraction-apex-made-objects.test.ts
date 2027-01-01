@@ -706,6 +706,23 @@ describe('an object that a member makes before a loop over the records of custom
     const classes = { Hue: hueOf([one]), Tone: toneOf('static void warm() { new Sorter().one().run(); }') };
     expect(namedByText(reader, SORTER, undefined, {}, classes)['run']).toEqual(EACH_OF_BOTH);
   });
+
+  it('ties nothing where the round gives two local variables, or two variables of the object whose code holds the loop', () => {
+    // A limit that the record names: only what a line gives an object that the member makes is tied by its record.
+    const both = "if (rule.Coat__c == 'Paint' || rule.Coat__c == 'Floor') { chosen = rule.Of__c; rim = rule.Aim__c; }";
+    const query = "Database.query('SELECT Id FROM ' + chosen + ' WHERE ' + rim + ' != null');";
+    const local = `public void run() { String chosen; String rim; ${EACH_RULE} { ${both} } ${query} }`;
+    expect(namedBy([local])['run']).toEqual(CROSSED);
+    const tone = { Tone: toneOf('static void warm() { new Sorter().run(); }') };
+    const inConstructor = ['String chosen; String rim;', `public Sorter() { ${EACH_RULE} { ${both} } }`, RUNS];
+    expect(namedBy(inConstructor, tone)['run']).toEqual(CROSSED);
+    const inMethod = [
+      'String chosen; String rim;',
+      `void fill() { ${EACH_RULE} { ${both} } }`,
+      `public void run() { fill(); ${query} }`,
+    ];
+    expect(namedBy(inMethod, tone)['run']).toEqual(CROSSED);
+  });
 });
 
 describe('an object and a field that one place gives an object of a class, where another place gives another', () => {

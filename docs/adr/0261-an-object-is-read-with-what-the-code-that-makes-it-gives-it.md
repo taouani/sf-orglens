@@ -71,10 +71,11 @@ and a text of a class is kept once however many places give it.**
    is the place where the variable is declared, which is the same each time the code is read, so what two uses give two
    objects of the class is told apart by the record alone. And the name of a record that a query of a method asks for
    (`WHERE DeveloperName = :name`) ties what the method gives the variables of its object, as every other parameter of it
-   does since record 0259. So `Sorter.run` above reads each object with the field of its own record, whether the record
-   is found by a query, by `getInstance`, in a loop through `getAll().values()` or in a constructor. Of an object that
-   the member makes before a loop, the record of a round ties only what one line of statements gives it: the statements
-   that a round runs all or none of. A line is of a way of an `if`, of a `when` of a `switch`, of the body of a loop,
+   does since record 0259. So `Sorter.run` above reads each object with the field of its own record, whether the method
+   that makes the object finds the record by a query, by `getInstance` or in a loop through `getAll().values()`, or a
+   constructor finds it by a query or by `getInstance`. Of an object that the member makes before a loop, the record
+   of a round ties only what one line of statements gives it: the statements that a round runs all or none of. A line
+   is of a way of an `if`, of a `when` of a `switch`, of the body of a loop,
    of what a loop does after each round, of a clause of a `try` or of an arm of a condition (point 12), and goes
    through what stands in it in any case, also a block of its own, the block of a `try` and that of `System.runAs`.
    What follows a statement that can leave the line before its end is another line: a statement that holds a `return`,
@@ -164,6 +165,11 @@ and a text of a class is kept once however many places give it.**
 - The ways of an `if` or a `switch` in a round of a loop are a line each. Where each of them gives an object that is
   made before the loop both of its names, the name of one way is read beside the name of another, as before this
   record. And an object that a round makes and that leaves the loop through another variable is not followed.
+- The record of a round ties only what a line gives an object that the member makes. What a round gives two local
+  variables that are declared before the loop (record 0171), or two variables of the object whose own code holds the
+  loop, a constructor or another method of it, is read of every record: the object of one record stands beside the
+  field of another, which is then a field that is not known, and no warning says so. It was so before this record. A
+  made-up class of the last measurement showed it, and a test holds it.
 - What the ways of an `if` or the arms of a condition give two variables of an object goes apart after them where the
   condition is none on a parameter: the object of one way is read beside the field of the other, as the texts of two
   local variables are (record 0170).
@@ -202,7 +208,7 @@ and a text of a class is kept once however many places give it.**
 
 - `extraction-apex-made-objects.test.ts` holds the points, with the form above at 64 places and 42 records, which passes
   the limit of pairs and the limit of items, where a query finds the record and where a loop does. On the code of
-  record 0260, 35 of its 56 tests fail and 15 pass, and the process ends there for lack of memory before the others are
+  record 0260, 35 of its 57 tests fail and 16 pass, and the process ends there for lack of memory before the others are
   done, at the variable of a class that 4,100 places give a text. Two tests of `extraction-apex-texts.test.ts` hold
   points 5 and 11. For each rule of the lines of a round and of the arms of a condition, a test fails where the rule is
   taken out or turned round.
