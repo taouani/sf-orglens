@@ -509,7 +509,7 @@ came in.
 ## Record 0261 (1 January 2027)
 
 Record 0261 reads an object in the member that makes it, and keeps together what one record of custom metadata gives it.
-As the draws see the eight codebases, without the model of the standard objects, it adds 142 references, which are held
+As the draws see the eight codebases, without the model of the standard objects, it adds 175 references, which are held
 apart from the draws as those of records 0257 and 0259 are, by their hashes in
 [since-the-samples.txt](since-the-samples.txt) `[run]`. It takes 142 away: 125 of those that record 0259 added, whose
 hashes left the file, and 17 that the draws hold, listed in [since-the-draw.tsv](../phase-3/since-the-draw.tsv) `[run]`.
@@ -533,18 +533,17 @@ None of the 142 stood in the sample, and the draw is as it was `[run]`. The plac
   builders of other objects, while the builder of contacts names four other fields. The model of the standard objects
   knows `CurrencyIsoCode` and `CreatedDate` on these objects, so with it four of the five are still read: a field that
   its object has is not sorted out.
-- **Eight of the 142 are wrong, by limits that stay.** `AsyncApexJob.CurrencyIsoCode` at `TEST_SObjectGateway.cls:417`
+- **Eight of the 175 are wrong, by limits that stay.** `AsyncApexJob.CurrencyIsoCode` at `TEST_SObjectGateway.cls:417`
   and `:433` of NPSP: the member makes its query builder there, the object is right, and the builder adds the field only
   where a call asks for it, which these do not (record 0259: a list of a class holds what every method of the class
   adds). And `Name` and `RecordTypeId` of three objects of the field mappings at `GE_Template.cls:528` of NPSP, which are
   pairs of no mapping: every custom object has these fields, so nothing sorts them out (point 6 of the record).
-- **Two methods of a rule of a filter of NPSP stay as they were**, `setValueLabel()` and `getPickistLabel()` of
-  `CRLP_RollupCMT.FilterRule`, with 26 references. Only a rule that `CRLP_RollupUI_SVC` makes from a record runs them,
-  and a test. The object and the field that `CRLP_DefaultConfigBuilder_SVC` gives the rules it makes, as `Opportunity`
-  and `IsWon`, are none of such a rule: read with those, the two methods would have 33 references more, to the objects
-  and the fields of the rules that the project sets up, which these methods never read for them (point 4 of the record,
-  a text that several members give).
-- **With the model**, which is how a repository is analysed, the record adds 142 references and takes 116 away.
+- **33 more are of code that never runs so**, at two methods of a rule of a filter of NPSP, `setValueLabel()` and
+  `getPickistLabel()` of `CRLP_RollupCMT.FilterRule`. Only a rule that `CRLP_RollupUI_SVC` makes from a record runs
+  them, and a test. The 33 are the objects and the fields that `CRLP_DefaultConfigBuilder_SVC` gives the rules it
+  makes, as `Opportunity` and `IsWon`, which these methods never read for them: a text that several members give, each
+  to an object that it makes, is read of the object of another member too (a limit of the record).
+- **With the model**, which is how a repository is analysed, the record adds 175 references and takes 116 away.
 
 ## Not done
 

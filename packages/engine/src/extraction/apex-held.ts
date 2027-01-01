@@ -142,6 +142,8 @@ interface HandedOnBy {
   again: number;
   /** Through how many objects a text came at the fewest, by its key alone. */
   readonly fewest: Map<string, number>;
+  /** The texts that it handed on though they came through more objects, each counted once (`MOST_LONGER_WAYS`). */
+  readonly longer: Set<string>;
 }
 
 /** How many texts a variable is given that came through more objects than they had to (`HeldVariables.givenOn`). */
@@ -348,7 +350,7 @@ export class HeldVariables {
    * others, none of them made where one before was, and one of them given something else as well.
    */
   private givenOn(variable: number, item: Text, { through }: Pick<AloneVariable, 'through'>): Texts {
-    const handed: HandedOnBy = this.handed.get(item) ?? { asked: 0, again: 0, fewest: new Map() };
+    const handed: HandedOnBy = this.handed.get(item) ?? { asked: 0, again: 0, fewest: new Map(), longer: new Set() };
     this.handed.set(item, handed);
     const { order = [], again = [] } = this.holds.get(variable) ?? {};
     const given: Text[] = [];
@@ -356,12 +358,17 @@ export class HeldVariables {
       if (through?.made !== undefined && place !== '' && place !== through.made) return;
       const isLonger = passed.length > (handed.fewest.get(id) ?? passed.length);
       const longer = this.longer.get(variable) ?? 0;
-      if (isLonger && (longer >= MOST_LONGER_WAYS || !this.isChanged(variable, [...passed.slice(1), place]))) return;
+      // An item that is handed again was counted when it was handed first.
+      const isFull = longer >= MOST_LONGER_WAYS && !handed.longer.has(id);
+      if (isLonger && (isFull || !this.isChanged(variable, [...passed.slice(1), place]))) return;
       if (passed.includes(place)) return;
       const texts = under(heldThrough([text], through), conditionsOf(item));
       if (texts.length === 0) return;
-      if (isLonger) this.longer.set(variable, longer + 1);
-      else handed.fewest.set(id, passed.length);
+      if (!isLonger) handed.fewest.set(id, passed.length);
+      else if (!handed.longer.has(id)) {
+        this.longer.set(variable, longer + 1);
+        handed.longer.add(id);
+      }
       for (const made of texts) this.passed.set(made, [...passed, place]);
       given.push(...texts);
     };

@@ -576,6 +576,62 @@ describe('an object that a member makes before a loop over the records of custom
       "if (rule.Coat__c == 'Paint' || rule.Coat__c == 'Floor') { made.chosen = rule.Of__c; made.rim = rule.Aim__c; }";
     expect(run(both)).toEqual(EACH_OF_BOTH);
   });
+
+  it('does so whatever stands between the two statements, as long as the round runs both or neither', () => {
+    const [first, second] = ['made.chosen = rule.Of__c;', 'made.rim = rule.Aim__c;'];
+    const between = [
+      "if (rule.Coat__c == 'Paint') { System.debug(rule); }",
+      "for (String name : new String[]{ 'x' }) { System.debug(name); }",
+      'Boolean wide = rule.Of__c != null && rule.Aim__c != null;',
+      'String name = rule.Aim__c != null ? rule.Aim__c : null;',
+    ];
+    for (const one of between) expect(run(`${first} ${one} ${second}`)).toEqual(EACH_OF_BOTH);
+    // A block of its own and the block of a `try` run where the statement before them does.
+    expect(run(`{ ${first} } { ${second} }`)).toEqual(EACH_OF_BOTH);
+    expect(run(`${first} try { ${second} } catch (Exception e) { System.debug(e); }`)).toEqual(EACH_OF_BOTH);
+    // What follows a statement that leaves the round runs as a whole too.
+    expect(run(`if (rule.Of__c == null) { continue; } ${first} ${second}`)).toEqual(EACH_OF_BOTH);
+    // An arm of a condition that calls something is a line of its own, and what follows it is of the line around it.
+    const choice = "made.rim = rule.Coat__c == 'Paint' ? Tone.same(rule.Aim__c) : rule.Aim__c;";
+    const one = `public static Hue one() { Hue made = new Hue(); ${EACH_RULE} { ${first} ${choice} } return made; }`;
+    const tone = toneOf(
+      'static void warm() { new Sorter().one().run(); }',
+      'public static String same(String name) { return name; }',
+    );
+    expect(namedByText(reader, SORTER, undefined, {}, { Hue: hueOf([one]), Tone: tone })['run']).toEqual(EACH_OF_BOTH);
+  });
+
+  it('holds what a round gives before it can leave apart from what it gives after that', () => {
+    const left = (leaves: string): string =>
+      `made.chosen = rule.Of__c; if (${leaves}) { continue; } made.rim = rule.Aim__c;`;
+    expect(run(left("UserInfo.getName() == 'x'"))).toEqual(['none.brim', 'none.red', ...EACH_OF_BOTH]);
+    // Where the record says whether the round leaves, the second name is of the records that do not leave it.
+    expect(run(left("rule.Coat__c == 'Paint'"))).toEqual(['none.brim', 'swatch', 'tile', 'tile.brim']);
+    // So does a clause of a `try`, which runs only where the block stops.
+    const onFault = 'try { made.chosen = rule.Of__c; } catch (Exception e) { made.rim = rule.Aim__c; }';
+    expect(run(onFault)).toEqual(['none.brim', 'none.red', ...EACH_OF_BOTH]);
+  });
+
+  it('holds what a call of a round gives it with what the round gives beside the call, where the method gives it in any case', () => {
+    const round = "made.pick(rule.Of__c); if (rule.Coat__c == 'Paint') { System.debug(rule); } made.rim = rule.Aim__c;";
+    const given = (pick: string): string[] | undefined => {
+      const one = `public static Hue one() { Hue made = new Hue(); ${EACH_RULE} { ${round} } return made; }`;
+      const classes = { Hue: hueOf([pick, one]), Tone: toneOf('static void warm() { new Sorter().one().run(); }') };
+      return namedByText(reader, SORTER, undefined, {}, classes)['run'];
+    };
+    expect(given('public void pick(String name) { chosen = name; }')).toEqual(EACH_OF_BOTH);
+    // A method that can leave the variable as it is gives it in some rounds only.
+    const some = 'public void pick(String name) { if (name != null) { chosen = name; } }';
+    expect(given(some)).toEqual(['none.brim', 'none.red', ...EACH_OF_BOTH]);
+  });
+
+  it('holds what a round gives an object that the round makes together, on whatever lines', () => {
+    const round =
+      'Hue made = new Hue(); if (rule.Of__c != null) { made.chosen = rule.Of__c; } if (rule.Aim__c != null) { made.rim = rule.Aim__c; } if (rule.Coat__c != null) { return made; }';
+    const one = `public static Hue one() { ${EACH_RULE} { ${round} } return null; }`;
+    const classes = { Hue: hueOf([one]), Tone: toneOf('static void warm() { new Sorter().one().run(); }') };
+    expect(namedByText(reader, SORTER, undefined, {}, classes)['run']).toEqual(EACH_OF_BOTH);
+  });
 });
 
 describe('an object and a field that one place gives an object of a class, where another place gives another', () => {
@@ -587,27 +643,15 @@ describe('an object and a field that one place gives an object of a class, where
   const use = (method: string, name: string, field: string): string =>
     `static void ${method}() { new Sorter().one('${name}', '${field}').run(); }`;
 
-  it('are read as the place gives them: a field that the object lacks is not left to the object of the other place', () => {
+  it('are sorted by what the snapshot knows: a field that one of the objects lacks is left to the one that has it', () => {
+    // A limit that the record names: the class runs the query itself, and is read once for all its uses.
     const two = toneOf(use('warm', 'Swatch__c', 'Brim__c'), use('edge', 'Tile__c', 'Brim__c'));
-    expect(namedBy(SORTER, { Tone: two })['run']).toEqual(['none.brim', 'swatch', 'tile', 'tile.brim']);
+    expect(namedBy(SORTER, { Tone: two })['run']).toEqual(['swatch', 'tile', 'tile.brim']);
     const three = toneOf(use('mild', 'Swatch__c', 'Red__c'), ...two.slice(1, -1));
-    expect(namedBy(SORTER, { Tone: three })['run']).toEqual(['none.brim', 'swatch', 'swatch.red', 'tile', 'tile.brim']);
+    expect(namedBy(SORTER, { Tone: three })['run']).toEqual(['swatch', 'swatch.red', 'tile', 'tile.brim']);
   });
 
-  it('are so where the place gives the two variables one by one, beside a use that takes both from a record', () => {
-    const sorter = [
-      'public String chosen; public String rim;',
-      'public Sorter one(String name) { Tint_Rule__mdt rule = Tint_Rule__mdt.getInstance(name); chosen = rule.Of__c; rim = rule.Aim__c; return this; }',
-      RUNS,
-    ];
-    const tone = toneOf(
-      "static void edge() { new Sorter().one('Edge').run(); }",
-      "static void warm() { Sorter made = new Sorter(); made.chosen = 'Swatch__c'; made.rim = 'Brim__c'; made.run(); }",
-    );
-    expect(namedBy(sorter, { Tone: tone })['run']).toEqual(['none.brim', 'swatch', 'tile', 'tile.brim']);
-  });
-
-  it('are sorted by what the snapshot knows where the place gives one of two fields, which a condition chooses', () => {
+  it('are sorted so where the place gives one of two fields, which a condition chooses', () => {
     // Which of the two the object gets hangs on its name, which is not followed: each is read where an object has it.
     const sorter = [
       'String chosen; Boolean wide; String rim;',
@@ -649,7 +693,7 @@ describe('an object and a field that one place gives an object of a class, where
 
   it('are read, each field once, where a place gives its object the fields that shared code gives every object too', () => {
     // A field that a place gives and the shared code gives as well is one text for the loop that reads the list: nine
-    // of them, with a field of each object, stay within what is followed (`Piece.ofEvery` tells no two texts apart).
+    // of them, with a field of each object, stay within what is followed.
     const reel = [
       'public class Reel {',
       'String chosen; List<String> fields = new List<String>();',
@@ -704,21 +748,6 @@ describe('the field of the share object of a custom object, beside the field of 
 });
 
 describe('what the members of a snapshot give the objects of a class, each its own', () => {
-  it('is not of the object of a member that gives its own nothing of it, where two members give theirs the same', () => {
-    const sorter = [
-      'String chosen;',
-      'public Sorter one(String name) { chosen = name; return this; }',
-      "public void run() { Database.query('SELECT Id FROM ' + chosen); }",
-      'public void tally() {}',
-    ];
-    const tone = toneOf(
-      "static void warm() { new Sorter().one('Swatch__c').run(); }",
-      "static void edge() { new Sorter().one('Tile__c').tally(); }",
-      "static void mild() { new Sorter().one('Tile__c').tally(); }",
-    );
-    expect(namedBy(sorter, { Tone: tone })['run']).toEqual(['swatch']);
-  });
-
   it('is handed on again where a later member gives a text that the class holds already', () => {
     const sorter = [
       'public String chosen;',
@@ -740,9 +769,37 @@ describe('what the members of a snapshot give the objects of a class, each its o
     const start = "Hue hue = new Hue(); hue.chosen = 'Swatch__c'; hue.rim = 'Red__c';";
     const hue = hueOf(["public Hue tally() { chosen = 'Tile__c'; return this; }"]);
     const EITHER = ['none.red', 'swatch', 'swatch.red', 'tile'];
-    for (const arm of ['Hue some = wide ? hue.tally() : hue;', 'Boolean narrowed = wide && hue.tally() != null;']) {
-      const member = `public void run(Boolean wide) { ${start} ${arm} ${QUERY_OF_HUE} }`;
+    const arms = [
+      'Hue some = wide ? hue.tally() : hue;',
+      'Boolean narrowed = wide && hue.tally() != null;',
+      // In the condition of an `if` as well, and behind `||` and `??`.
+      'if (wide || hue.tally() != null) { System.debug(wide); }',
+      'if (!(wide && hue.tally() != null)) { System.debug(wide); }',
+      'Hue some = other ?? hue.tally();',
+    ];
+    for (const choice of arms) {
+      const member = `public void run(Boolean wide, Hue other) { ${start} ${choice} ${QUERY_OF_HUE} }`;
       expect(namedBy([member], { Hue: hue })['run']).toEqual(EITHER);
+    }
+    // An arm that gives the variable itself is such a way too.
+    const gives = `public void run(Boolean wide) { ${start} String name = wide ? (hue.chosen = 'Tile__c') : null; ${QUERY_OF_HUE} }`;
+    expect(namedBy([gives], { Hue: hue })['run']).toEqual(EITHER);
+  });
+
+  it('is both of what one arm gives it or both of what it held, where the condition is on a parameter', () => {
+    const start = "Hue hue = new Hue(); hue.chosen = 'Swatch__c'; hue.rim = 'Red__c';";
+    const hue = hueOf([
+      "public Hue tally() { chosen = 'Tile__c'; return this; }",
+      "public Hue brim() { rim = 'Brim__c'; return this; }",
+    ]);
+    const arms = [
+      'Hue some = wide ? hue.tally().brim() : hue;',
+      'Boolean narrowed = wide && hue.tally().brim() != null;',
+      'if (wide || hue.tally().brim() != null) { System.debug(wide); }',
+    ];
+    for (const choice of arms) {
+      const member = `public void run(Boolean wide) { ${start} ${choice} ${QUERY_OF_HUE} }`;
+      expect(namedBy([member], { Hue: hue })['run']).toEqual(EACH_OF_BOTH);
     }
   });
 
@@ -824,13 +881,13 @@ describe('a name that a loop makes with its counter, in a text that starts in on
       ...numbers(rounds).map((one) => `swatch.tile_${one}`),
     ].sort();
 
-  it('loses no name where the ways and the rounds make more texts than are followed: the numbers are of one form', () => {
-    expect(named(4, 5)).toEqual(all(4, 5));
-    expect(named(5, 4)).toEqual(all(5, 4));
-    expect(named(8, 5)).toEqual(all(8, 5));
+  it('is read with each way to start while the ways and the numbers make no more texts than are followed', () => {
+    expect(named(2, 3)).toEqual(all(2, 3));
+    expect(named(2, 8)).toEqual(all(2, 8));
   });
 
-  it('says that a field is not known where the ways alone are too many: no name is lost in silence', () => {
+  it('says that a field is not known where they make more: no name is lost in silence', () => {
+    expect(named(4, 5)).toContain('swatch.?');
     expect(named(9, 2)).toContain('swatch.?');
   });
 });

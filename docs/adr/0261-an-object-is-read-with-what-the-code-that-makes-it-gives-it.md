@@ -73,18 +73,20 @@ and a text of a class is kept once however many places give it.**
    (`WHERE DeveloperName = :name`) ties what the method gives the variables of its object, as every other parameter of it
    does since record 0259. So `Sorter.run` above reads each object with the field of its own record, whether the record
    is found by a query, by `getInstance`, in a loop through `getAll().values()` or in a constructor. Of an object that
-   the member makes before a loop, the record of a round ties only what one line of statements gives it: statements that
-   follow each other in one block, none with a condition or a block of its own. What two rounds give such an object, or
-   two statements of a round with a condition each, is of two records, as where a loop reads one setting in one round
-   and another in the next. A call in a round gives no such tie.
+   the member makes before a loop, the record of a round ties only what one line of statements gives it: the statements
+   that a round runs all or none of. A line is of a way of an `if` or a `switch`, of the body of a loop or of a clause
+   of a `try`, and goes through what stands in it in any case, also a block of its own and the block of a `try`. What
+   follows a statement that can leave the round before its end, one that holds a `return`, a `throw`, a `break` or a
+   `continue`, is another line. What a call gives the object is of the line of the call where its method gives the
+   variable whichever way it takes, and of no line where the method can leave the variable as it is. What two lines
+   give such an object is of two records, as where a loop reads one setting in one round and another in the next.
 4. **One text of many places.** A text that a variable of a class holds for the objects that the code makes at several
    places is kept once: with the places, the members that give it and the calls that do, each as a list of at most 256.
    Beyond them the text says no place. Two texts of one place still go together, and a text of one place with none of
    another. A list of a class takes at most 4,096 items, which is more than is followed of it, and is one that can hold
    something else beyond them. What is kept for an object that asks for a list says nothing of that object, so it is kept
-   once for all. A text that several members give, each to an object that it makes, is none of the object that another
-   member makes: each of its givers makes its object elsewhere. And where a later member gives a text that the class
-   holds already, the text is handed on again, with all its givers, to the code that was handed it before.
+   once for all. And where a later member gives a text that the class holds already, the text is handed on again, with
+   all its givers, to the code that was handed it before.
 5. **Pairs of many texts.** Where two values are more pairs of texts than are put together each with each (record 0220),
    the pairs that a variable ties are found by the one variable, among those on which each text of both is made under a
    condition, that names the fewest records. A condition that names the places of the objects, or the calls, names as
@@ -105,11 +107,10 @@ and a text of a class is kept once however many places give it.**
    written, the number is a part that is not known. The number is one in a round: where a round writes the counter
    twice, both names are of that round, and four rounds make four texts and not sixteen. Before, a text that started in
    one of two ways by an `if` on something that is no parameter passed the 16 forms that are followed so, and its first
-   names were left out with a reference `possible` alone. The numbers are of one form, as the items of a list that a
-   loop goes through: texts that differ by the number alone count once against the 16 forms. A text that starts in one
-   of eight ways and gets a part in each of 16 rounds keeps every name. With nine ways to start and more, the value
-   passes the limit all the same, and is cut as any other value of more than 16 forms: its first forms are read, and a
-   reference `possible` says that a field is not known. No name is lost in silence.
+   names were left out with a reference `possible` alone. Each number makes a form of its own: a text that starts in
+   one of several ways and gets a part in each round has a form for each way and each number, and where these are more
+   than the 16 that are followed, the value is cut as any other. Some of its forms are read, and a reference `possible`
+   says that a field is not known. No name is lost in silence.
 10. **Calls that give two texts.** That calls give both texts of a pair holds the pair together only where one call gives
     each. Where several calls give a text, as for what an object holds that another class keeps for every caller, each of
     them can give another text of the other one, and the pair is sorted by the fields that the snapshot knows (point 6).
@@ -125,19 +126,11 @@ and a text of a class is kept once however many places give it.**
     as it had more than 16 forms. The mark goes with the piece where its conditions are told anew, and a piece that is
     written again without it goes with the rest of its text, as before. A condition that is added to such a text is one
     that each of its pieces is made under from then on.
-12. **A pair that one place gives.** A field beside an object that nothing of the code ties it to (point 6) is read of
-    that object as it stands, and not sorted, where the code makes the object that holds both at one place, or one call
-    gives both, and that place or that call has no other object of the pairs (`heldByOne`). So a field that two places
-    give, each with its own object, is read of the object of each place, and where one of the two lacks it, that is a
-    field that is not known, which the code asks for. Before, it was left to the object of the other place. The pair is
-    sorted as before where the place gives the field in only some of the texts it gives, since a condition that is not
-    followed can choose between them, and where the field is an item of a list that the class holds for every object,
-    as code gives it that is handed an object (`Piece.ofEvery`) or as a method of the class adds it to a list of its own
-    (`madeAnywhere`): the place of one object says nothing of such a field. The mark `Piece.ofEvery` tells no two texts
-    apart, so a field that a place gives and that every object has as well stays one text.
-13. **One arm of a condition.** What a call in one arm of `?:`, or behind `&&`, `||` or `??`, gives an object is one of
-    two ways, as the branches of an `if` are: the object holds what the arm gives it, or what it held before. Before,
-    what the arm gave was taken as given in any case.
+12. **One arm of a condition.** What a call in one arm of `?:`, or behind `&&`, `||` or `??`, gives an object is one of
+    two ways, as the branches of an `if` are: the object holds what the arm gives it, or what it held before. That is
+    so in the condition of an `if` or of a loop as well. Where the condition before `?`, or the left side of `&&` or
+    `||`, is one on a parameter (record 0170), the way is made under it, so what the arm gives two variables of the
+    object stays together. Before, what the arm gave was taken as given in any case.
 
 **What stays.** Each of these is a limit that is known:
 
@@ -150,9 +143,26 @@ and a text of a class is kept once however many places give it.**
   made it gave it does not hold its texts together once the map hands the object on. The fields are sorted by the
   objects that have them (point 6): a field that two of the objects have is read of both, and a method that no use
   calls for such an object is still read with it.
-- A field that an object lacks is left to another object that has it, and is not reported, wherever point 12 does not
-  hold the pair: where two of the objects share the place or the call, where the place gives the field in only some of
-  its texts, and where a list of the class holds it for every object.
+- A field beside an object that nothing of the code ties it to is sorted by what the snapshot knows (point 6), also
+  where the code makes the object that holds both at one place: a field that this object lacks is left to the object of
+  another place that has it, and is not reported. A rule that read such a pair as its place gives it was built and
+  taken out again. Asked for every pair of every text of a query, it took more memory on a large project than the
+  analysis has, it decided hardly a pair there, and one form showed it wrong.
+- A text that several members give, each to an object that it makes, is read of the object that another member makes
+  as well: only a text of one giver is left out there. Leaving it out for several givers was built and taken out again.
+  It took away references of code that never runs, and on a large project also a few right ones, where the list of
+  those that give a text did not hold the member that reads it.
+- The ways of an `if` or a `switch` in a round of a loop are a line each. Where each of them gives an object that is
+  made before the loop both of its names, the name of one way is read beside the name of another, as before this
+  record. And an object that a round makes and that leaves the loop through another variable is not followed.
+- What the ways of an `if` or the arms of a condition give two variables of an object goes apart after them where the
+  condition is none on a parameter: the object of one way is read beside the field of the other, as the texts of two
+  local variables are (record 0170).
+- A text that starts in one of several ways and gets a part in each round of a loop that counts passes the 16 forms
+  where the ways times the rounds are more. Then a name of a way to start, which was read before the counter was
+  followed, can be left out, and a reference `possible` says that a field is not known. Counting the numbers of a
+  counter as one form was built and taken out again: it read those names, cost time and memory on a large project, and
+  added a reference `possible` behind a loop of 16 rounds and four conditions where every name was read.
 - An item that a method of a class adds to a list of its own without being handed it, as a query builder adds a field
   only where a call asks for it, is held for every object of the class (record 0259), also for an object that a member
   makes and that never calls the method. Where the class gives the text back to that member, the field is read of the
@@ -177,31 +187,30 @@ and a text of a class is kept once however many places give it.**
 ## Consequences
 
 - `extraction-apex-made-objects.test.ts` holds the points, with the form above at 64 places and 42 records, which passes
-  the limit of pairs and the limit of items. Of its 47 tests, 27 fail on the code of record 0260, and one more ends the
-  process there for lack of memory: the variable of a class that 4,100 places give a text. Three tests of
-  `extraction-apex-texts.test.ts` hold points 5, 11 and 12.
+  the limit of pairs and the limit of items. Of its 50 tests, 30 fail on the code of record 0260, and one more ends the
+  process there for lack of memory: the variable of a class that 4,100 places give a text. Two tests of
+  `extraction-apex-texts.test.ts` hold points 5 and 11.
 - A made-up project of the form above with some two hundred places and a hundred records is read in 15 seconds with
   less than 1 GB, each object with the field of its own record and no warning.
-- On the eight public codebases the analysis finds 142 references it did not find before, at 59 places, and 116 of
-  before are gone (317,952 to 317,978). The warnings `PATH_NOT_FOLLOWED` are 1,896 (1,893 before) and
+- On the eight public codebases the analysis finds 175 references it did not find before, at 65 places, and 116 of
+  before are gone (317,952 to 318,011). The warnings `PATH_NOT_FOLLOWED` are 1,895 (1,893 before) and
   `RELATIONSHIP_GUESSED` 326 (330). Each place was read beside its code. Most of what is gone are fields that a query
   builder was read with on the object of another use, and objects that were `possible` and are named now. In PMM the
   warnings rise from 37 to 44: a member that makes its query builder now reads the object, and a child relationship of
-  the query that is not known is a warning of its own. Eight of the new references are wrong, by limits that stay: a
-  field that a query builder adds only where a call asks for it, at two places where a member makes the builder and
-  does not ask, and `Name` and `RecordTypeId` of three objects at a place where record 0259 already crossed the objects
-  and the fields of a field mapping ([reference-sample.md](../research/gate/reference-sample.md), section "Record
-  0261"). The number of a round in point 9 and points 10 and 11 move no reference and no warning of these codebases as
-  a repository is analysed: the measurement on the org found their forms, and four tests hold them, which fail without
-  them. Without the model of the standard objects, as the draws of the samples see the codebases, five wrong references
-  of record 0259 go by points 10 and 11, conditions of one use of a query builder on the object of another. With the
-  model, four of them stay: it knows their fields on those objects, and a field that its object has is not sorted out.
-- Two methods of a rule of a filter of NPSP are read as before the change, with 26 references. Only a rule that the
-  code makes from a record runs them, and the object and the field that another class gives the rules it makes, at many
-  places, are none of such a rule (point 4, a text that several members give). Read with those, the two methods would
-  have 33 references more, which look right and are of code that never runs.
+  the query that is not known is a warning of its own. Of the new references, 41 are wrong, by limits that stay: 33 at
+  two methods of a rule of a filter of NPSP, which only a rule made from a record runs and which are read with the
+  objects and the fields that another class gives the rules that it makes (a text that several members give); a field
+  that a query builder adds only where a call asks for it, at two places where a member makes the builder and does not
+  ask; and `Name` and `RecordTypeId` of three objects at a place where record 0259 already crossed the objects and the
+  fields of a field mapping ([reference-sample.md](../research/gate/reference-sample.md), section "Record 0261"). The
+  number of a round in point 9 and points 10 and 11 move no reference and no warning of these codebases as a repository
+  is analysed: the measurement on the org found their forms, and tests hold them, which fail without them. Without the
+  model of the standard objects, as the draws of the samples see the codebases, five wrong references of record 0259 go
+  by points 10 and 11, conditions of one use of a query builder on the object of another. With the model, four of them
+  stay: it knows their fields on those objects, and a field that its object has is not sorted out.
 - An analysis made before this change has to be made again (`orglens analyse <source>`). On the machine that the author
-  measured on, NPSP takes 78 seconds and 1.8 GB (69 seconds and 2.0 GB before) and PMM 50 seconds and 1.3 GB (39 seconds
-  and 1.0 GB). The others take as long as before.
-- The change is measured on a copy of the snapshots of the org before it is merged. Nothing of that org is in the
-  repository.
+  measured on, NPSP takes 83 seconds and 1.7 GB (69 seconds and 2.0 GB before) and PMM 52 seconds and 1.3 GB (39
+  seconds and 1.0 GB). The others take as long as before.
+- The change was measured on a copy of the snapshots of the org before it was merged, in three rounds. The second of
+  them found the rules that "What stays" names as built and taken out again: with them the largest of the snapshots
+  could not be analysed in the memory that Node.js gives a process. Nothing of that org is in the repository.

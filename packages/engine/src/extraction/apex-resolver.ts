@@ -180,7 +180,6 @@ import {
   type Given,
   type GivenValues,
   type HeldLists,
-  heldByOne,
   isCrossed,
   ofObject,
   ANY_OBJECT,
@@ -950,6 +949,9 @@ function isObjectType(type: Type): boolean {
 
 /** The operators that give a Boolean. */
 const COMPARISONS: ReadonlySet<string> = new Set(['==', '!=', '===', '!==', '<', '>', '<=', '>=', '&&', '||']);
+
+/** The arm of a condition that runs nothing, as the one beside what stands after `&&` (`Resolver.eitherArm`). */
+const NOTHING_RUNS = (): undefined => undefined;
 
 /**
  * How the value of an argument fits a parameter: as it is, as a wider type, not at all, or not known, where the type
@@ -2819,7 +2821,7 @@ interface Context {
    * The line in which the statement stands that is read (`Resolver.lineAt`): statements that run one after another
    * wherever the first of them runs.
    */
-  line?: number;
+  line?: number | undefined;
   /** The parameters of the method that is read, by their variables, with their places in the list of parameters. */
   readonly params?: ReadonlyMap<Local, number>;
   /**
@@ -6680,8 +6682,9 @@ class Resolver implements ApexResolver {
     ctx.leavesOnly = false;
     const between: Way[] = [{ texts: new Map(ctx.texts), under: around }];
     this.inScope(() => {
+      let part = 0;
       for (const inner of stmt.block.kind === 'block' ? stmt.block.stmts : [stmt.block]) {
-        this.stmt(inner);
+        part = this.next(inner, stmt.block, part);
         if (ctx.ended === true) break;
         between.push({ texts: new Map(ctx.texts), under: around });
       }
@@ -6724,7 +6727,7 @@ class Resolver implements ApexResolver {
   ): void {
     const ctx = this.context;
     ctx.texts = new Map(before);
-    this.stmt(block);
+    this.stmt(block, true);
     const { texts } = ctx;
     const changed = [...texts.keys()].filter((local) => texts.get(local) !== before.get(local));
     if (changed.length === 0) ctx.stops?.push(...left);
@@ -6856,12 +6859,14 @@ class Resolver implements ApexResolver {
   ): readonly [A, B] {
     if (!arms.some((arm) => this.givesSomething(arm))) return [first(), second()];
     const ctx = this.context;
-    const live = ctx.texts;
+    const { texts: live, line } = ctx;
     const [last = first] = arms.slice(-1);
     const read = <T>(
       arm: () => T,
       at: number,
     ): { readonly value: T; readonly texts: Map<Local, Texts | undefined> } => {
+      // An arm that does nothing leaves the variables as they are.
+      if (arm === NOTHING_RUNS) return { value: arm(), texts: live };
       ctx.texts = new Map(live);
       ctx.line = this.lineAt(last, at);
       const value = arm();
@@ -6869,14 +6874,15 @@ class Resolver implements ApexResolver {
     };
     const [a, b] = [read(first, 0), read(second, 1)];
     ctx.texts = live;
-    ctx.line = this.lineAt(last, 2);
+    ctx.line = line;
     const changed = new Set<Local>();
     for (const { texts } of [a, b]) {
+      if (texts === live) continue;
       for (const [local, own] of texts) if (!live.has(local) || live.get(local) !== own) changed.add(local);
     }
     if (changed.size > 0) {
       const ofChanged = (texts: Map<Local, Texts | undefined>): Map<Local, Texts | undefined> =>
-        new Map([...texts].filter(([local]) => changed.has(local)));
+        new Map([...changed].flatMap((local) => (texts.has(local) ? [[local, texts.get(local)] as const] : [])));
       for (const [local, texts] of Resolver.merged([ofChanged(a.texts), ofChanged(b.texts)], conditions))
         live.set(local, texts);
     }
@@ -6993,7 +6999,14 @@ class Resolver implements ApexResolver {
     if (expr.kind === 'binary') {
       const op = expr.op.trim();
       if (op === '&&' || op === '||') {
-        const [a, b] = [this.condition(expr.left), this.condition(expr.right)];
+        const a = this.condition(expr.left);
+        // What stands after `&&` runs where the left side holds, and after `||` where it does not (`eitherArm`).
+        const [, b] = this.eitherArm(
+          NOTHING_RUNS,
+          () => this.condition(expr.right),
+          [expr.right],
+          op === '&&' ? [a.no, a.yes] : [a.yes, a.no],
+        );
         // Both sides hold where `&&` holds. Where it does not, one of them does not, which is a condition only where
         // both say the same of one parameter.
         return op === '&&'
@@ -7774,14 +7787,16 @@ class Resolver implements ApexResolver {
 
   // -------------------------------------------------------------- statements
 
-  /** The numbers of the lines of statements (`Context.line`), by the statement that each starts at and its part. */
+  /** The numbers of the lines of statements (`Context.line`), by the statement that each is of and its part. */
   private readonly lines = new WeakMap<object, number[]>();
   private lineCount = 0;
 
   /**
-   * The number of a line of statements that run one after another wherever the first of them runs: those of a block
-   * between two statements that can run a part of themselves, leave the block or run it again, as an `if`, a loop or a
-   * `return`. It is the same each time the code is read.
+   * The number of a line of statements: those that run, each of them, wherever the first of them runs. A line is of a
+   * statement that the code around it can leave out or run again, as a way of an `if`, the body of a loop or a clause
+   * of a `try`, and goes through what stands in it in any case, also a block of its own and the block of a `try`. What
+   * follows a statement that can leave the line (`canLeave`) is another part of it. It is the same each time the code
+   * is read.
    */
   private lineAt(node: object, part: number): number {
     const parts = this.lines.get(node) ?? [];
@@ -7793,38 +7808,51 @@ class Resolver implements ApexResolver {
     return this.lineCount;
   }
 
-  /** Whether a statement runs as a whole wherever it runs: one that holds no ways of which the code takes one. */
-  private readonly plain = new WeakMap<Stmt, boolean>();
+  /** Whether a statement holds one that leaves the code around it: `return`, `throw`, `break` or `continue`. */
+  private readonly leaving = new WeakMap<Stmt, boolean>();
 
-  private isPlain(stmt: Stmt): boolean {
-    const known = this.plain.get(stmt);
+  private canLeave(stmt: Stmt): boolean {
+    const known = this.leaving.get(stmt);
     if (known !== undefined) return known;
-    let plain = stmt.kind === 'expr' || stmt.kind === 'local' || stmt.kind === 'dml' || stmt.kind === 'other';
-    if (plain) {
-      eachExpr(stmt, (one) => {
-        if (one.kind === 'ternary') plain = false;
-        else if (one.kind === 'binary' && ['&&', '||', '??'].includes(one.op.trim())) plain = false;
-      });
-    }
-    this.plain.set(stmt, plain);
-    return plain;
+    let leaves = false;
+    eachStmt(stmt, ({ kind }) => {
+      if (kind === 'return' || kind === 'throw' || kind === 'break' || kind === 'continue') leaves = true;
+    });
+    this.leaving.set(stmt, leaves);
+    return leaves;
   }
 
-  private stmt(stmt: Stmt | undefined, inBlock = false): void {
+  /**
+   * Reads a statement. Where the code around it can leave it out or run it again, it is a line of its own (`lineAt`),
+   * and otherwise, `inLine`, it stands in the line that is read.
+   */
+  private stmt(stmt: Stmt | undefined, inLine = false): void {
     if (stmt === undefined) return;
-    // A statement that stands alone where a block could, as after `if (...)`, is a line of its own.
-    if (!inBlock && stmt.kind !== 'block') this.context.line = this.lineAt(stmt, 0);
+    if (inLine) {
+      this.inLine(stmt);
+      return;
+    }
+    const ctx = this.context;
+    const { line } = ctx;
+    ctx.line = this.lineAt(stmt, 0);
+    this.inLine(stmt);
+    ctx.line = line;
+  }
+
+  /** Reads a statement of a line, after which another part of the line starts where the statement can leave it. */
+  private next(stmt: Stmt, of: Stmt, part: number): number {
+    this.stmt(stmt, true);
+    if (!this.canLeave(stmt)) return part;
+    this.context.line = this.lineAt(of, part + 1);
+    return part + 1;
+  }
+
+  private inLine(stmt: Stmt): void {
     switch (stmt.kind) {
       case 'block':
         this.inScope(() => {
-          let line = 0;
-          for (const inner of stmt.stmts) {
-            const alone = !this.isPlain(inner);
-            if (alone) line += 1;
-            this.context.line = this.lineAt(stmt, line);
-            this.stmt(inner, true);
-            if (alone) line += 1;
-          }
+          let part = 0;
+          for (const inner of stmt.stmts) part = this.next(inner, stmt, part);
         });
         return;
       case 'local': {
@@ -7867,7 +7895,7 @@ class Resolver implements ApexResolver {
       case 'for':
         this.inScope(() => {
           // A variable of the first part keeps its value from one round to the next, as one declared before the loop.
-          for (const init of stmt.init) this.stmt(init);
+          for (const init of stmt.init) this.stmt(init, true);
           const counted = countedBy(stmt);
           const counter = counted === undefined ? undefined : this.lookup(counted.name);
           this.loop([stmt.cond, stmt.body, ...stmt.update], () => {
@@ -7877,7 +7905,7 @@ class Resolver implements ApexResolver {
               const round = this.numbered();
               this.context.texts.set(
                 counter,
-                counted.texts.flatMap((text, index) => under([ofRound(text)], [inRound(round, index)])),
+                counted.texts.flatMap((text, index) => under([text], [inRound(round, index)])),
               );
             }
             if (stmt.cond !== undefined) this.ev(stmt.cond);
@@ -8011,7 +8039,7 @@ class Resolver implements ApexResolver {
       }
       case 'runas':
         for (const arg of stmt.args) this.ev(arg);
-        this.stmt(stmt.block);
+        this.stmt(stmt.block, true);
         return;
       case 'break':
       case 'continue':
@@ -8289,15 +8317,17 @@ class Resolver implements ApexResolver {
         return { ...given, type: Resolver.unnamed(given.type) };
       }
       case 'binary': {
+        // `&&` and `||` are read as a condition is, which says where the right side runs.
+        if (expr.op.trim() === '&&' || expr.op.trim() === '||') {
+          this.condition(expr);
+          return { type: BOOLEAN };
+        }
         const left = this.ev(expr.left);
-        // What stands after `&&`, `||` or `??` runs or does not.
-        const right = ['&&', '||', '??'].includes(expr.op.trim())
-          ? this.eitherArm(
-              () => undefined,
-              () => this.ev(expr.right),
-              [expr.right],
-            )[1]
-          : this.ev(expr.right);
+        // What stands after `??` runs or does not.
+        const right =
+          expr.op.trim() === '??'
+            ? this.eitherArm(NOTHING_RUNS, () => this.ev(expr.right), [expr.right])[1]
+            : this.ev(expr.right);
         if (expr.op === '??') return this.either(left, right, { a: expr.left, b: expr.right });
         const type = Resolver.operation(expr.op, left.type, right.type);
         // A field of custom metadata that only its records say is a text (decision record 0224) is a text or an id:
@@ -10922,20 +10952,12 @@ class Resolver implements ApexResolver {
         return { object: 'name' in one ? one.name.text : undefined, text };
       }),
     );
-    const named = pairs.map(pairOf).flatMap((pair) => {
+    const sorted = pairs.map(pairOf).flatMap((pair) => {
       const [object, field] = [nameIn(pair[0]), nameIn(pair[1])];
       if (!('name' in object) || !('name' in field)) return [];
-      return [{ object: object.name.text, field: field.name.text, pair }];
+      const isApart = isCrossed(pair, this.context.replay !== undefined);
+      return [{ object: object.name.text, field: field.name.text, isApart }];
     });
-    // A pair that one place or one call makes, with no other object, is held together as it is.
-    const together = heldByOne(
-      named.map(({ object, field, pair }, text) => ({ object: foldName(object), field: foldName(field), text, pair })),
-    );
-    const sorted = named.map(({ object, field, pair }, index) => ({
-      object,
-      field,
-      isApart: together[index] !== true && isCrossed(pair, this.context.replay !== undefined),
-    }));
     const mixed = this.mixed(
       sorted.filter((one) => one.isApart),
       (object, name) => this.isFieldOf(object, name),
@@ -12247,7 +12269,7 @@ class Resolver implements ApexResolver {
    */
   private heldTogether(texts: readonly ParsedText[], sink: Name): readonly ParsedText[] {
     const given = this.context.replay !== undefined;
-    const read = texts.map(({ text, put, read }) => {
+    const parsed = texts.map(({ text, put, read }) => {
       // A query reads one object, where it names no relationship after `FROM`, and a search each one that it returns.
       const [object, ...more] = read !== undefined && 'from' in read ? read.from : [];
       const reads =
@@ -12263,37 +12285,19 @@ class Resolver implements ApexResolver {
         return fields.flatMap(([name]) => {
           if (name === undefined || of.length === 0 || isFilled(put, name)) return [];
           const pair = [of, piecesWith(text, name.text)] as const;
-          return [{ object: from.text, name, pair }];
+          return [{ object: from.text, name, pair, isApart: isCrossed(pair, given) }];
         });
       });
       return { objects: reads.length === 0 ? [''] : reads.map((one) => one.object.text), pairs };
     });
-    // A pair that one place or one call makes, with no other object, is held together as it is (`heldByOne`).
-    const all = read.flatMap(({ pairs }, text) => pairs.map((one) => ({ ...one, text })));
-    const together = heldByOne(
-      all.map(({ object, name, text, pair }) => ({
-        object: foldName(object),
-        field: foldName(name.text),
-        text,
-        pair,
-      })),
-    );
-    const held = new Set(all.flatMap(({ pair }, index) => (together[index] === true ? [pair] : [])));
-    const parsed = read.map(({ objects, pairs }) => ({
-      objects,
-      pairs: pairs.map((one) => {
-        const isHeld = held.has(one.pair);
-        return { ...one, isHeld, isApart: !isHeld && isCrossed(one.pair, given) };
-      }),
-    }));
     // An optional part of a text has the conditions of the whole text too: another text says whether they go together.
     const apart = new Set(
       parsed.flatMap(({ pairs }) => pairs.flatMap((one) => (one.isApart ? [chosenBy(one.pair)] : []))),
     );
-    type Pair = (typeof parsed)[number]['pairs'][number];
-    const isSorted = ({ isApart, isHeld, pair }: Pair): boolean => isApart || (!isHeld && apart.has(chosenBy(pair)));
     const queries = parsed.map(({ pairs }) =>
-      pairs.flatMap((one) => (isSorted(one) ? [{ object: one.object, name: one.name }] : [])),
+      pairs.flatMap(({ object, name, pair, isApart }) =>
+        isApart || apart.has(chosenBy(pair)) ? [{ object, name }] : [],
+      ),
     );
     if (queries.every((crossed) => crossed.length === 0)) return texts;
     const known = (object: string, name: string): boolean =>
@@ -12304,7 +12308,9 @@ class Resolver implements ApexResolver {
     const objects = new Set(parsed.flatMap((one) => one.objects.map((name) => foldName(name))));
     const areSome = objects.size > 1 && texts.some(({ text }) => isFolded(text));
     const beside = parsed.flatMap(({ pairs }) =>
-      pairs.flatMap((one) => (isSorted(one) ? [] : [{ object: one.object, field: one.name.text }])),
+      pairs.flatMap(({ object, name, pair, isApart }) =>
+        isApart || apart.has(chosenBy(pair)) ? [] : [{ object, field: name.text }],
+      ),
     );
     const mixed = this.mixed(
       queries.flatMap((crossed) => crossed.map(({ object, name }) => ({ object, field: name.text }))),
@@ -14448,7 +14454,9 @@ class Resolver implements ApexResolver {
         const classes = [...run].filter((one) => one.name === '<init>').map((one) => one.owner);
         const isMade = classes.length > 0 && !isOwn && this.subtypesOf(held.member.owner).length > 0;
         const given = isMade ? under(made ?? NOT_KNOWN, [this.isOfClass(classes)]) : made;
-        this.put(held, undefined, this.putHere(held, given, through), at);
+        // What a call gives the variable whichever way its method takes is given in the line of the call.
+        const line = stays.includes(true) ? undefined : this.context.line;
+        this.put(held, undefined, this.putHere(held, given, through, line), at);
         if (through !== 'this' && !isOwn) {
           // What the call ties together of the object is told from the same of another object, as where the variable
           // is read from what the class holds (`objectHolds`).

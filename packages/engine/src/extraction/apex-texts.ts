@@ -283,12 +283,6 @@ type Piece = (
    * pieces of it together is asked of each alone (`isCrossed`, decision record 0261).
    */
   readonly apart?: readonly Condition[];
-  /**
-   * Of an item of a list of a variable of a class that every object has, in the way of one object (`waysOfObjects`): what
-   * ties that way together is not of the piece itself, so no place and no call holds it together with the object
-   * (`heldByOne`, decision record 0261).
-   */
-  readonly ofEvery?: true;
 } & Part;
 
 /**
@@ -312,10 +306,9 @@ const partOf = ({ only, off }: Piece): Part => ({
 });
 
 /** What a piece keeps where another takes its place: the conditions it is made under, and whether it can be left out. */
-const keptOf = (piece: Piece): Part & Pick<Piece, 'under' | 'apart' | 'ofEvery'> => ({
+const keptOf = (piece: Piece): Part & Pick<Piece, 'under' | 'apart'> => ({
   ...(piece.under === undefined ? {} : { under: piece.under }),
   ...(piece.apart === undefined ? {} : { apart: piece.apart }),
-  ...(piece.ofEvery === undefined ? {} : { ofEvery: piece.ofEvery }),
   ...partOf(piece),
 });
 
@@ -1744,71 +1737,6 @@ function isOfBoth(one: Condition, other: Condition): boolean {
   return one.values.length < 2 && other.values.length < 2;
 }
 
-/**
- * Of pairs of an object and a field, each with the names of the two, whether one object holds both all the same where
- * nothing of the code is of both (`isCrossed`, decision record 0261): the code makes the object that holds them at one
- * place, or one call gives both, and of the objects that the pairs name, that place or that call has this one alone. So
- * a field that two places give, each with its own object, is of the object of each place, and is not sorted by what the
- * snapshot knows. Where a place or a call has two of the objects, nothing says which one the field goes with. Where it
- * gives several texts (`text` says which text a pair is of) and not each of them names the field, the field is one of
- * several that a condition chooses, which need not be one that the code follows: the snapshot sorts it as before.
- */
-export function heldByOne(
-  pairs: readonly {
-    readonly object: string;
-    readonly field: string;
-    readonly text: number;
-    readonly pair: readonly [Text, Text];
-  }[],
-): readonly boolean[] {
-  const wheres = pairs.map(({ pair: [first, second] }) => [whereOf(first), whereOf(second)] as const);
-  const objects = new Map<string, Set<string>>();
-  const texts = new Map<string, Set<number>>();
-  const naming = new Map<string, Set<number>>();
-  const put = <T>(all: Map<string, Set<T>>, key: string, one: T): void => {
-    all.set(key, (all.get(key) ?? new Set<T>()).add(one));
-  };
-  // A text is not one of a place or a call where it names a field that another place or another call gives.
-  const numberOf = (where: string): string => where.slice(0, where.indexOf(' '));
-  const elsewhere = new Map<string, Set<string>>();
-  wheres.forEach(([first, second], index) => {
-    const given = new Set([...second].map(numberOf));
-    const text = pairs[index]?.text ?? -1;
-    for (const where of first)
-      if (given.has(numberOf(where)) && !second.has(where)) put(elsewhere, String(text), where);
-  });
-  pairs.forEach(({ object, field, text }, index) => {
-    for (const where of wheres[index]?.[0] ?? []) {
-      put(objects, where, object);
-      if (elsewhere.get(String(text))?.has(where) === true) continue;
-      put(texts, where, text);
-      put(naming, `${field} ${where}`, text);
-    }
-  });
-  return wheres.map(([first, second], index) => {
-    const field = pairs[index]?.field ?? '';
-    for (const where of first) {
-      if (!second.has(where) || objects.get(where)?.size !== 1) continue;
-      if (naming.get(`${field} ${where}`)?.size === texts.get(where)?.size) return true;
-    }
-    return false;
-  });
-}
-
-/** The places where the code makes the object that holds a text, and the calls that give the text, each as a key. */
-function whereOf(text: Text): ReadonlySet<string> {
-  const all = new Set<string>();
-  if (text.some((piece) => piece.ofEvery === true)) return all;
-  const own = ownConditionsOf(text);
-  // What a class holds for any object, as an item that one of its methods adds to a list of its own, is of no place.
-  if (own.some(isAnywhere)) return all;
-  for (const one of own) {
-    if (!one.is || one.putBy === true || !(isPlace(one) || isOfCalls(one))) continue;
-    for (const value of one.values) all.add(`${String(one.param)} ${value}`);
-  }
-  return all;
-}
-
 /** What the value of the condition begins with that a call gives something (`atCall`): no other begins so. */
 const AT_CALL = '\t';
 
@@ -1882,17 +1810,11 @@ export const givenBy = (by: string, variable = 0, made?: string): Condition => (
 const placeGiven = ({ putBy, values: [giver = '', ...more] }: Condition): string | undefined =>
   putBy === true && more.length === 0 ? giver.split(ON)[1] : undefined;
 
-/**
- * Whether an object is given an item where the code makes it at none of some places (`givenBy`): each of those that give
- * it does so at another place, also where they are several that give the same item (`heldByEither`).
- */
+/** Whether an object is given an item where the code makes it at none of some places (`givenBy`). */
 export const isMadeElsewhere = (item: Text, places: ReadonlySet<string>): boolean =>
-  conditionsOf(item).some(({ putBy, values }) => {
-    if (putBy !== true || values.length === 0) return false;
-    return values.every((giver) => {
-      const place = giver.split(ON)[1];
-      return place !== undefined && !places.has(place);
-    });
+  conditionsOf(item).some((condition) => {
+    const place = placeGiven(condition);
+    return place !== undefined && !places.has(place);
   });
 
 /** Where the code makes the object that is given an item, or `''` where nothing says it. */
@@ -1979,21 +1901,10 @@ export function waysOfObjects(items: Texts): Texts {
     if (split.length <= MOST_OBJECTS && count <= MOST_ITEMS_OF_OBJECTS) ways = split;
   }
   return ways.flatMap(({ tie, items: own }) => {
-    const free = new Map<string, Text>();
-    // An item that every object has is in the way of each: the tie of the way is not its own (`Piece.ofEvery`).
-    const given = new Set<string>();
-    for (const item of own) {
-      const loose = textWithout(item, isTied);
-      const key = itemKey(loose);
-      free.set(key, loose);
-      if (tie.length === 0 || (ties.get(item) ?? []).some((one) => !isAnywhere(one))) given.add(key);
-    }
-    const all = [...free].map(([key, item]) => (given.has(key) ? item : item.map(ofEveryObject)));
-    return under([listOf(all)], tie);
+    const free = new Map(own.map((item) => textWithout(item, isTied)).map((item) => [itemKey(item), item]));
+    return under([listOf([...free.values()])], tie);
   });
 }
-
-const ofEveryObject = (piece: Piece): Piece => ({ ...piece, ofEvery: true });
 
 /** A text as a variable of a class keeps it: as a list keeps an item, but with what one object ties together. */
 export const freedOfPlace = (text: Text): Text =>
@@ -2094,13 +2005,10 @@ export function heldByEither(kept: Text, more: Text): Text {
   return [...made].some(([one, now]) => one !== now) ? both : kept;
 }
 
-/**
- * A piece without the conditions it is made under, and without what says that every object has it (`Piece.ofEvery`): two
- * pieces that differ only in these are the same text.
- */
+/** A piece without the conditions it is made under. */
 function unconditioned(piece: Piece): Piece {
-  const { under: conditions, apart, ofEvery, ...rest } = piece;
-  if (conditions === undefined && apart === undefined && ofEvery === undefined && !isRound(piece)) return piece;
+  const { under: conditions, apart, ...rest } = piece;
+  if (conditions === undefined && apart === undefined && !isRound(piece)) return piece;
   if (rest.k === 'hole') {
     const { loop, ...hole } = rest;
     return loop === undefined ? rest : hole;

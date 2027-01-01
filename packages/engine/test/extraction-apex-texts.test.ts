@@ -17,7 +17,6 @@ import {
   either,
   formatted,
   heldText,
-  heldByOne,
   holePlaces,
   holeText,
   itemsOf,
@@ -28,8 +27,6 @@ import {
   listOf,
   literalText,
   loosened,
-  madeAnywhere,
-  madeAt,
   MOST_HELD,
   MOST_PIECES,
   MOST_TEXTS,
@@ -196,23 +193,6 @@ describe('a text of Apex', () => {
     expect(apartOf(under([folded], [paint, floor]))).toEqual([[[]]]);
     // A condition that the piece was not told apart from leaves the list as it is.
     expect(apartOf(under([folded], [gloss]))).toEqual([[[paint, floor]]]);
-  });
-
-  it('is of the object that the code makes at one place, unless its class holds it for any object', () => {
-    // Decision record 0261, point 12: a field goes with the object of the place that gives both.
-    const at = { line: 1, column: 1 };
-    const here = madeAt(-7, 'Sorter.cls 3:9');
-    const [swatch = []] = under([literalText(at, 'Swatch__c')], [here]);
-    const [crest = []] = under([literalText(at, 'Crest__c')], [here]);
-    const pairOf = (field: Text): Parameters<typeof heldByOne>[0] => [
-      { object: 'swatch__c', field: 'crest__c', text: 0, pair: [swatch, field] },
-    ];
-    expect(heldByOne(pairOf(crest))).toEqual([true]);
-    // What a method of the class adds to a list of its own is held for any object: the place of one says nothing of it.
-    const [any = []] = under([literalText(at, 'Crest__c')], [madeAnywhere(-8), here]);
-    expect(heldByOne(pairOf(any))).toEqual([false]);
-    const [elsewhere = []] = under([literalText(at, 'Crest__c')], [madeAt(-7, 'Sorter.cls 9:9')]);
-    expect(heldByOne(pairOf(elsewhere))).toEqual([false]);
   });
 
   it('remembers the conditions on parameters it is made under, and is not made where they rule each other out', () => {
