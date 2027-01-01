@@ -83,6 +83,7 @@ import {
   notEmpty,
   ofRound,
   asLists,
+  BY_NO_CALL,
   cutInto,
   asCalled,
   atCall,
@@ -3178,6 +3179,12 @@ type RecordWay = RecordType | Extract<Type, { k: 'beyond' }>;
 const WITHOUT_ITS_PART = /\b(?:select|where)\s+(?:and|or)\b|\(\s*order\s+by\b/i;
 const isWithoutItsPart = (source: string): boolean =>
   WITHOUT_ITS_PART.test(source) && WITHOUT_ITS_PART.test(source.replace(/'(?:[^'\\]|\\.)*'/g, "''"));
+
+/**
+ * Where a query reads no field of related records, as `(SELECT  FROM Lines__r)` of a list that holds no name: Salesforce
+ * refuses the query. Code that leaves the brackets out of such a query makes another text (decision record 0263).
+ */
+const OF_NO_FIELD = /\(\s*select\s+from\b/i;
 
 /** The first number of what a member gives another object than its own (`Resolver.handedTo`, `ObjectReached.of`). */
 const HANDED = 500_000;
@@ -11559,11 +11566,7 @@ class Resolver implements ApexResolver {
   ): readonly (readonly T[])[] {
     const none: readonly T[][] = uses.map(() => []);
     if (this.context.replay === undefined || uses.filter((names) => names.length > 0).length < 2) return none;
-    const isKnown = ({ object, name }: T): boolean =>
-      this.isFieldOf(object, name) ||
-      isLookupOfShare(object, name) ||
-      this.schema.relationship(object, name).field.known ||
-      this.isFieldOf(object, lookupFieldOf(name));
+    const isKnown = ({ object, name }: T): boolean => this.isNameOf(object, name);
     const having = new Set(
       uses.flatMap((names) => (names.every(isKnown) ? names.map(({ object }) => foldName(object)) : [])),
     );
@@ -11586,6 +11589,16 @@ class Resolver implements ApexResolver {
   private isFieldOf(object: string, name: string): boolean {
     if (this.schema.field(object, name).known) return true;
     return !this.schema.described(object) && isGivenToCustomObjects(object, name);
+  }
+
+  /** Whether a name is one of a field of an object, or of a relationship of it, as far as the snapshot knows. */
+  private isNameOf(object: string, name: string): boolean {
+    return (
+      this.isFieldOf(object, name) ||
+      isLookupOfShare(object, name) ||
+      this.schema.relationship(object, name).field.known ||
+      this.isFieldOf(object, lookupFieldOf(name))
+    );
   }
 
   /**
@@ -12797,7 +12810,9 @@ class Resolver implements ApexResolver {
 
   /** The texts of a query or a search, each read as one. Gives the type of what the query gives. */
   private readQuery(all: Texts, kind: 'soql' | 'sosl', binds: boolean, sink: Name): Type | undefined {
-    const parsed = this.ofFittingEntries(withoutNobody(all).flatMap((text) => this.parsedTexts(text, kind)));
+    const every = withoutNobody(all).flatMap((text) => this.parsedTexts(text, kind));
+    const some = every.filter(({ put }) => !OF_NO_FIELD.test(put.source));
+    const parsed = this.ofFittingEntries(some.some((one) => one.read !== undefined) ? some : every);
     const texts = inOneMode(this.heldTogether(parsed, sink));
     // The parts that are not known of the texts that are read as a query.
     const read = texts.some((one) => one.read !== undefined) ? new Set<string>() : undefined;
@@ -12885,10 +12900,7 @@ class Resolver implements ApexResolver {
       ),
     );
     if (notHeld.every((names) => names.length === 0) && queries.every((crossed) => crossed.length === 0)) return texts;
-    const known = (object: string, name: string): boolean =>
-      this.isFieldOf(object, name) ||
-      this.schema.relationship(object, name).field.known ||
-      this.isFieldOf(object, lookupFieldOf(name));
+    const known = (object: string, name: string): boolean => this.isNameOf(object, name);
     // A text that stands for others can hold the field on an object of which no text here names it.
     const objects = new Set(parsed.flatMap((one) => one.objects.map((name) => foldName(name))));
     const areSome = objects.size > 1 && texts.some(({ text }) => isFolded(text));
@@ -16107,11 +16119,8 @@ class Resolver implements ApexResolver {
         const isBelow = owner !== undefined && holder !== undefined && holder !== owner && this.isKindOf(holder, owner);
         const isOfClass = isBelow && !isGiven && !isStatic(put.variable);
         const isOfNone = isUncalled && !isGiven && !isStatic(put.variable);
-        const by = isOfClass
-          ? givenByClass(holder.key, put.variable)
-          : isOfNone
-            ? givenBy('', put.variable)
-            : undefined;
+        const unknown = this.byUnknown(method, put.variable);
+        const by = isOfClass ? givenByClass(holder.key, put.variable) : isOfNone ? unknown : undefined;
         all.get(put.variable)?.puts.push(by === undefined ? put : { ...put, list: asLists(under(put.list, [by])) });
       }
       // What a member of another file gives the list of an object of what its own callers say is not followed there:
@@ -16152,7 +16161,7 @@ class Resolver implements ApexResolver {
               ),
         );
         // What the calls say is told apart by them. What is left is of a call that is not known.
-        const rest = isStatic(sink.variable) ? list : under(list, [givenBy('', sink.variable)]);
+        const rest = isStatic(sink.variable) ? list : under(list, [this.byUnknown(method, sink.variable)]);
         for (const one of keys ?? [undefined])
           all.get(sink.variable)?.puts.push({ variable: sink.variable, key: one, list: rest });
       }
@@ -16225,7 +16234,7 @@ class Resolver implements ApexResolver {
         if (put.own === true && isCovered) continue;
         // What no method gives its object, an initialiser gives each.
         const owner = this.heldById[put.variable]?.member.owner.key ?? '';
-        const by = method === undefined ? givenByClass(owner, put.variable) : givenBy('', put.variable);
+        const by = method === undefined ? givenByClass(owner, put.variable) : this.byUnknown(method, put.variable);
         const list = put.own === true ? under(open(put.list), [by]) : put.list;
         all.get(put.variable)?.puts.push({ ...put, list });
       }
@@ -16236,6 +16245,20 @@ class Resolver implements ApexResolver {
       }
     }
     return all;
+  }
+
+  /**
+   * The condition that a call which is not known gives a variable of an object something in a method (`givenBy`), or none
+   * where no code of the snapshot that is no test calls the method, and none outside it can (`outside`, `calledAs`).
+   */
+  private byUnknown(method: MethodInfo | undefined, variable: number): Condition {
+    const isOfNone =
+      method !== undefined &&
+      this.callersIn(method).length === 0 &&
+      !this.outside(method) &&
+      !this.isOnPage(method) &&
+      (method.name === '<init>' || this.calledAs(method) !== undefined);
+    return givenBy(isOfNone ? BY_NO_CALL : '', variable);
   }
 
   /** Whether a member is of a test. */

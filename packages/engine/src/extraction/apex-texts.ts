@@ -1847,7 +1847,8 @@ function heldByObject(
 ): Texts | undefined {
   const { by: maker, made } = through ?? {};
   const isOfOther = ({ member, place }: Giver): boolean =>
-    (made !== undefined && place !== undefined && place !== made) || (maker !== undefined && member !== maker);
+    (made !== undefined && (member === BY_NO_CALL || (place !== undefined && place !== made))) ||
+    (maker !== undefined && member !== maker);
   // The pieces of the items share their conditions for the most part, and do so for the object.
   const told = new Map<readonly Condition[], readonly Condition[]>();
   const ofObject = (piece: Piece): Piece => {
@@ -1995,6 +1996,12 @@ export const givenBy = (by: string, variable = 0, made?: string): Condition => (
   putBy: true,
 });
 
+/**
+ * What stands in place of a member where a method gives something that no code can call (decision record 0263): no object
+ * that the code makes at a known place has it.
+ */
+export const BY_NO_CALL = 'nobody';
+
 /** What stands before the class whose code gives its own object something, in place of a member (`givenByClass`). */
 const OF_CLASS = 'class ';
 
@@ -2047,7 +2054,8 @@ export const isGivenAt = (item: Text, variable: number, places: ReadonlySet<stri
 /** Whether an item is what a call gives the variable `variable` of an object of which nothing is known (`givenBy`). */
 export const isOfUnknownCall = (item: Text, variable: number): boolean =>
   conditionsOf(item).some(
-    ({ putBy, param, values }) => putBy === true && param === GIVEN_BY - variable && values[0] === '',
+    ({ putBy, param, values: [giver] }) =>
+      putBy === true && param === GIVEN_BY - variable && (giver === '' || giver === BY_NO_CALL),
   );
 
 /** Whether an item stands for anything that a list can hold, and for no part of a text at a place of the code. */
@@ -2208,10 +2216,13 @@ function ofOneObject(one: Condition): string | undefined {
   return one.values.length > 0 && isOfCalls(one) ? `call ${String(one.param)}` : undefined;
 }
 
+/** The most places of one class whose objects are told apart by who gives them one and the same text (`heldByEither`). */
+const MOST_GIVERS = 4096;
+
 /**
  * A text that a variable of a class keeps, `kept`, as the objects hold it that hold it or `more`: two that differ only
  * in the object that holds them (`heldAnywhere`) are one text, which each of the members gives, at each of the places
- * and by each of the calls that either names (decision record 0261). Where they are more than `MOST_EITHER`, or one of
+ * and by each of the calls that either names (decision record 0261). Where they are more than `MOST_GIVERS`, or one of
  * the two does not say it, the text does not say it, but that they are calls (`byMany`). `kept` itself where it says so
  * already.
  */
@@ -2232,7 +2243,7 @@ export function heldByEither(kept: Text, more: Text): Text {
     if (kind === undefined || (isAnywhere(one) && one.putBy !== true)) return one;
     if (made.has(one)) return made.get(one);
     const added = [...(others.get(kind) ?? [])].filter((value) => !one.values.includes(value));
-    const isSaid = others.get(kind) !== undefined && one.values.length + added.length <= MOST_EITHER;
+    const isSaid = others.get(kind) !== undefined && one.values.length + added.length <= MOST_GIVERS;
     let both: Condition | undefined = one;
     if (one.putBy === true && (!isSaid || isAnywhere(one))) {
       const areCalls = others.has(kind) && !ofClass.has(kind) && !namesClass(one);

@@ -34,10 +34,10 @@ const PARTS = [
   'public Spool(String name) { chosen = name; }',
   'public Spool add(String name) { fields.add(name); return this; }',
   "public Spool andAlso(String one) { rim = rim == null ? one : rim + ' AND ' + one; return this; }",
-  "String ending() { return ' FROM ' + chosen + (rim == null ? '' : ' WHERE ' + rim); }",
+  "String fromRim() { return ' FROM ' + chosen + (rim == null ? '' : ' WHERE ' + rim); }",
 ];
-const RUN = "public List<SObject> run() { return Database.query('SELECT ' + String.join(fields, ', ') + ending()); }";
-const TALLY = "public Integer tally() { return Database.countQuery('SELECT COUNT()' + ending()); }";
+const RUN = "public List<SObject> run() { return Database.query('SELECT ' + String.join(fields, ', ') + fromRim()); }";
+const TALLY = "public Integer tally() { return Database.countQuery('SELECT COUNT()' + fromRim()); }";
 const SPOOL = classOf('Spool', ...PARTS, RUN, TALLY);
 
 const SWATCH = ['swatch', 'swatch.blue', 'swatch.red'];
@@ -133,6 +133,193 @@ describe('a query that a class puts together and runs itself', () => {
     expect(named(go)).toEqual({ go: ['swatch', 'swatch.?'], other: TILE });
     const unknown = "static void go(String name) { new Spool(name).add('Red__c').run(); }";
     expect(named(unknown)).toEqual({ go: ['! red'], other: TILE });
+  });
+});
+
+describe('an object that hands what it holds to another one that it makes, and uses its text', () => {
+  const ADD_ALL = 'public Spool addAll(List<String> some) { fields.addAll(some); return this; }';
+  const TEXT = "public String text() { return 'SELECT ' + String.join(fields, ', ') + fromRim(); }";
+  const spool = classOf('Spool', ...PARTS, ADD_ALL, TEXT);
+  const hue = (...members: readonly string[]): string[] =>
+    classOf(
+      'Hue',
+      'String chosen; List<String> names = new List<String>();',
+      'public Hue(String name) { chosen = name; }',
+      'public Hue pick(String name) { names.add(name); return this; }',
+      ...members,
+    );
+  const named = (sorter: readonly string[], ...members: readonly string[]): Record<string, string[]> =>
+    namedBy(sorter, { Spool: spool, Hue: hue(...members) });
+  const SWATCH_HUE = "new Hue('Swatch__c').pick('Red__c').pick('Blue__c')";
+  const TILE_HUE = "new Hue('Tile__c').pick('Brim__c').pick('Crest__c')";
+  const MAKE = 'Spool make() { return new Spool(chosen).addAll(names); }';
+
+  it.each([
+    ['in one chain', ['public void run() { Database.query(new Spool(chosen).addAll(names).text()); }']],
+    [
+      'in a local variable',
+      ['public void run() { Spool own = new Spool(chosen); own.addAll(names); Database.query(own.text()); }'],
+    ],
+    ['in a method that gives it back', [MAKE, 'public void run() { Database.query(make().text()); }']],
+    [
+      'in a method that gives it back, and goes on with it',
+      [
+        'Spool make() { return new Spool(chosen); }',
+        'public void run() { Spool own = make(); own.addAll(names); Database.query(own.text()); }',
+      ],
+    ],
+    [
+      'in a method that another one calls',
+      [MAKE, 'Spool after() { return make(); }', 'public void run() { Database.query(after().text()); }'],
+    ],
+    [
+      'and keeps the text in a variable of its own',
+      [`String text; ${MAKE}`, 'public void run() { text = make().text(); Database.query(text); }'],
+    ],
+  ])('names what the object of each use holds, where it makes the other one %s', (_, members) => {
+    const uses = [`static void go() { ${SWATCH_HUE}.run(); }`, `static void other() { ${TILE_HUE}.run(); }`];
+    expect(named(uses, ...members)).toEqual({ go: SWATCH, other: TILE });
+  });
+
+  it('names what goes together where a method is handed the object', () => {
+    const uses = [`static void go() { Hue.run(${SWATCH_HUE}); }`, `static void other() { Hue.run(${TILE_HUE}); }`];
+    const run = 'public static void run(Hue some) { Database.query(some.make().text()); }';
+    // The method does not know which object it is handed: it says both, each with its own fields.
+    expect(named(uses, MAKE, run)).toEqual({ run: [...SWATCH, ...TILE] });
+    const there = 'static void run(Hue some) { Database.query(some.make().text()); }';
+    const here = [...uses.map((use) => use.replace('Hue.run', 'run')), there];
+    expect(named(here, MAKE)).toEqual({ run: [...SWATCH, ...TILE] });
+  });
+
+  it('is said by the class where nothing that a use gives stands in the text', () => {
+    const fixed = [
+      "static final List<String> FIXED = new List<String>{ 'Red__c', 'Blue__c' };",
+      "Spool make() { return new Spool('Swatch__c').addAll(FIXED); }",
+      'public void run() { Database.query(make().text()); }',
+    ];
+    const uses = ["static void go() { new Hue('Tile__c').run(); }"];
+    expect(named(uses, ...fixed)).toEqual({ run: SWATCH });
+    // So it is where nobody uses the class.
+    expect(named([], ...fixed)).toEqual({ run: SWATCH });
+  });
+
+  it('names a field that a parameter gives for the caller, or says at the call that it is not known', () => {
+    const run = 'public void run(String name) { names.add(name); Database.query(make().text()); }';
+    const go = "static void go() { new Hue('Swatch__c').pick('Blue__c').run('Red__c'); }";
+    expect(named([go], MAKE, run)).toEqual({ go: SWATCH });
+    // A list that becomes that of the object as it is, is not followed: the call says so.
+    const taken = 'public void run(List<String> some) { names = some; Database.query(make().text()); }';
+    const some = "static void go() { new Hue('Swatch__c').run(new List<String>{ 'Red__c' }); }";
+    expect(named([some], MAKE, taken)).toEqual({ go: ['swatch', 'swatch.?'] });
+  });
+});
+
+describe('what many uses give a variable of their objects', () => {
+  const uses = (count: number): string[] => [
+    `static void go() { ${"new Spool('Swatch__c').add('Red__c').andAlso('Blue__c = 1').run(); ".repeat(count)} }`,
+    "static void other() { new Spool('Tile__c').add('Brim__c').andAlso('Crest__c = 1').run(); }",
+  ];
+
+  it.each([2, 20, 300])('is of each of them, where %i give the same', (count) => {
+    expect(namedBy(uses(count), { Spool: SPOOL })).toEqual({ go: SWATCH, other: TILE });
+  });
+
+  it('is of each of them, where two give another object the same field', () => {
+    const both = [
+      "static void go() { new Spool('Swatch__c').add('Red__c').run(); }",
+      "static void other() { new Spool('Tile__c').add('Red__c').run(); }",
+    ];
+    expect(namedBy(both, { Spool: SPOOL })).toEqual({ go: ['swatch', 'swatch.red'], other: ['tile', 'tile.red'] });
+  });
+
+  it('is of the object that has it, where a use gives one of several and nothing ties the two', () => {
+    const pick = (first: string, second: string): string =>
+      `if (Limits.getQueries() > 1) { ${first} } else { ${second} }`;
+    const go = `static void go() { Spool own = new Spool(null); ${pick("own.chosen = 'Swatch__c';", "own.chosen = 'Tile__c';")} ${pick("own.add('Red__c');", "own.add('Brim__c');")} own.run(); }`;
+    const own = ['swatch', 'swatch.red', 'tile', 'tile.brim'];
+    // Each object has one of the two fields.
+    expect(namedByText(reader, [go], 'dml', {}, { Spool: SPOOL })).toEqual({ go: own });
+    // So has each of two share objects: that of a standard object names the record it shares by the name of the object.
+    const shares = go
+      .replace('Swatch__c', 'AccountShare')
+      .replace('Tile__c', 'Swatch__Share')
+      .replace('Red__c', 'AccountId')
+      .replace('Brim__c', 'ParentId');
+    // A name of Salesforce is written here as nothing, and one of an object that no file defines as of none.
+    const ofShares = { go: ['', 'none.parentid', 'none.swatch__share'] };
+    expect(namedByText(reader, [shares], 'dml', {}, { Spool: SPOOL })).toEqual(ofShares);
+    // Both have both: each pair can be.
+    const all = ['swatch', 'swatch.brim', 'swatch.red', 'tile', 'tile.brim', 'tile.red'];
+    expect(namedBy([go], { Spool: SPOOL })).toEqual({ go: all });
+  });
+});
+
+describe('a part of such a query that a use can leave out', () => {
+  const spool = classOf(
+    'Spool',
+    'String chosen; List<String> fields = new List<String>(); List<String> sorted = new List<String>();',
+    'public Spool(String name) { chosen = name; }',
+    'public Spool add(String name) { fields.add(name); return this; }',
+    'public Spool addAll(List<String> some) { if (some != null) { fields.addAll(some); } return this; }',
+    'public Spool addAll(Schema.FieldSet some) { for (Schema.FieldSetMember one : some.getFields()) { fields.add(one.getFieldPath()); } return this; }',
+    'public Spool sort(String name) { sorted.add(name); return this; }',
+    "String rest() { return sorted.isEmpty() ? '' : ' ORDER BY ' + String.join(sorted, ', '); }",
+    "public void run() { Database.query('SELECT ' + String.join(fields, ', ') + ' FROM ' + chosen + rest()); }",
+  );
+
+  it('is not read for that use, and nothing else of the query is lost', () => {
+    const uses = [
+      "static void go() { new Spool('Swatch__c').add('Red__c').add('Blue__c').run(); }",
+      "static void other() { new Spool('Tile__c').add('Brim__c').sort('Crest__c').run(); }",
+    ];
+    expect(namedBy(uses, { Spool: spool })).toEqual({ go: SWATCH, other: TILE });
+  });
+
+  it('leaves no comma behind that the query could not be read with', () => {
+    const list = (query: string): string[] =>
+      classOf(
+        'Spool',
+        'String chosen; List<String> fields = new List<String>();',
+        'public Spool(String name) { chosen = name; }',
+        'public Spool add(String name) { fields.add(name); return this; }',
+        `public void run() { Database.query(${query} + ' FROM ' + chosen); }`,
+      );
+    const uses = [
+      "static void go() { new Spool('Swatch__c').run(); }",
+      "static void other() { new Spool('Tile__c').add('Brim__c').run(); }",
+    ];
+    for (const query of [
+      "'SELECT Red__c, ' + String.join(fields, ', ')",
+      "'SELECT ' + String.join(fields, ', ') + ', Red__c'",
+    ]) {
+      const named = namedBy(uses, { Spool: list(query) });
+      expect(named, query).toEqual({ go: ['swatch', 'swatch.red'], other: ['tile', 'tile.brim', 'tile.red'] });
+    }
+  });
+
+  it('is left out with the brackets around it, as the fields of related records', () => {
+    const spool = classOf(
+      'Spool',
+      'String chosen; List<String> fields = new List<String>(); List<String> related = new List<String>();',
+      'public Spool(String name) { chosen = name; }',
+      'public Spool add(String name) { fields.add(name); return this; }',
+      'public Spool ofOwner(String name) { related.add(name); return this; }',
+      "String rest() { return related.isEmpty() ? '' : ', (SELECT ' + String.join(related, ', ') + ' FROM Tiles__r)'; }",
+      "public void run() { Database.query('SELECT ' + String.join(fields, ', ') + rest() + ' FROM ' + chosen); }",
+    );
+    const uses = [
+      "static void go() { new Spool('Swatch__c').add('Red__c').add('Blue__c').run(); }",
+      "static void other() { new Spool('Tile__c').add('Brim__c').add('Crest__c').run(); }",
+    ];
+    expect(namedBy(uses, { Spool: spool })).toEqual({ go: SWATCH, other: TILE });
+  });
+
+  it('is read with the method that the type of what the use gives it chooses', () => {
+    const uses = [
+      "static void go() { new Spool('Swatch__c').addAll(new List<String>{ 'Red__c', 'Blue__c' }).run(); }",
+      "static void other() { new Spool('Tile__c').add('Brim__c').addAll(new List<String>()).sort('Crest__c').run(); }",
+    ];
+    expect(namedBy(uses, { Spool: spool })).toEqual({ go: SWATCH, other: TILE });
   });
 });
 

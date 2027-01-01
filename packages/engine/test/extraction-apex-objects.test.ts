@@ -302,7 +302,7 @@ describe('what an object is given of what another one holds', () => {
     const classes = { Reel: REEL, Spool: spool, Tone: tone };
     const other = "void two() { new Reel('Tile__c').run(); new Tone().of('Tile__c').ask(); }";
     expect(namedBy(["void one() { new Spool('Swatch__c').go(); }", other], classes)).toMatchObject({
-      go: ['swatch', 'tile'],
+      go: ['swatch'],
       two: ['tile'],
     });
     // The object is made, given its text and used in one statement, by a method that a third class calls.
