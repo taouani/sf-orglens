@@ -76,7 +76,7 @@ function componentsOf(store: Store, snapshotId: number): GraphComponent[] {
  * version of OrgLens made: the finders would then read other facts than the ones they are written for.
  */
 export function openSnapshot(workspace: string, source: string): StoredSnapshot {
-  const store = openStore({ path: workspacePaths(workspace).databaseFile, readOnly: true });
+  const store = openStore({ path: workspacePaths(workspace).databaseFile, readOnly: true, asItIs: true });
   try {
     const snapshot = readSnapshot(store, source);
     if (snapshot === undefined) {

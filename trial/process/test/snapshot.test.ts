@@ -1,9 +1,10 @@
 /** The reader of a stored snapshot, on a workspace the test makes from both projects for development. */
 import { createHash } from 'node:crypto';
-import { cpSync, readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { engineVersion } from '../../../packages/engine/src/core/version.ts';
+import { MIGRATIONS } from '../../../packages/engine/src/store/migrate.ts';
 import { openStore, type Store } from '../../../packages/engine/src/store/open.ts';
 import { readCsv } from '../src/csv.ts';
 import { labelKey, meansComponent } from '../src/names.ts';
@@ -169,6 +170,19 @@ describe('a stored snapshot', () => {
     withSnapshot('waiver-sfdx', ({ components }) => {
       expect(components.size).toBeGreaterThan(0);
     });
+  });
+});
+
+describe('a workspace that an older version of OrgLens wrote', () => {
+  it('is refused and stays as it is, where a command of OrgLens would bring it up to date', () => {
+    const older = temporaryFolder();
+    mkdirSync(join(older, '.orglens'));
+    const path = join(older, '.orglens', 'orglens.db');
+    openStore({ path, migrations: MIGRATIONS.slice(0, -1) }).close();
+    const before = readFileSync(path);
+    expect(() => openSnapshot(older, 'waiver-sfdx')).toThrow('was written by an older version of OrgLens.');
+    expect(readFileSync(path).equals(before)).toBe(true);
+    remove(older);
   });
 });
 

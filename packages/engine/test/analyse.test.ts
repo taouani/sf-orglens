@@ -28,7 +28,7 @@ import {
 import { FIXTURES_DIR } from './helpers/answer-key.ts';
 import { besidesKnownGap } from './helpers/known-gap.ts';
 import { insertSnapshotBeforeLayout } from './helpers/old-store.ts';
-import { DRIVERS, tempDirs } from './helpers/store.ts';
+import { codeOf, DRIVERS, tempDirs } from './helpers/store.ts';
 import { storedComponents, storedReferences } from './helpers/stored-analysis.ts';
 
 const temp = tempDirs();
@@ -192,13 +192,17 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))(
       expect(old.schemaVersion).toBe(2);
       old.close();
 
-      expect((await workspace.status()).store.state).toBe('outdated');
-      expect(await failure(() => workspace.coverage('fixture'))).toMatchObject({
-        code: 'STORE_OUTDATED',
-        hint: 'Run a command that writes to the workspace, such as "orglens analyse" or "orglens snapshot", to update it.',
-      });
+      // A command that only reads brings the database up to date and answers from it (decision record 0262): the
+      // snapshot is there, finished, and has no analysis yet.
+      expect(codeOf(() => openStore({ path: database, driver, readOnly: true, asItIs: true }))).toBe('STORE_OUTDATED');
+      const found = await workspace.coverage('fixture');
+      expect(found).toMatchObject({ snapshot: { id: 1, status: 'complete', files: 222 }, analysis: null });
+      expect((await workspace.status()).store).toMatchObject({ state: 'ready', schemaVersion: MIGRATIONS.length });
+      expect((await workspace.snapshots.list()).snapshots).toMatchObject([
+        { id: 1, source: 'fixture', analysis: null },
+      ]);
 
-      // `analyse` migrates the database and analyses the snapshot it finds there.
+      // `analyse` analyses the snapshot it finds there.
       const analysed = await workspace.analyse('fixture');
       expect(analysed.snapshot).toMatchObject({ id: 1, status: 'complete', files: 222 });
       expect((await workspace.status()).store).toMatchObject({ state: 'ready', schemaVersion: MIGRATIONS.length });

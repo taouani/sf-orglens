@@ -314,7 +314,7 @@
     },
     "init": {
       "type": "object",
-      "required": ["root", "created", "existing"],
+      "required": ["root", "created", "existing", "migrated"],
       "additionalProperties": false,
       "properties": {
         "root": { "description": "The absolute path of the workspace folder.", "type": "string" },
@@ -323,7 +323,22 @@
           "type": "array",
           "items": { "type": "string" }
         },
-        "existing": { "description": "True if orglens.toml was already there.", "type": "boolean" }
+        "existing": { "description": "True if orglens.toml was already there.", "type": "boolean" },
+        "migrated": {
+          "description": "The versions of the tables of the database before and after, where an older version of OrgLens wrote the database and the command brought it up to date. Null where it did not.",
+          "anyOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["from", "to"],
+              "additionalProperties": false,
+              "properties": {
+                "from": { "type": "integer", "minimum": 1 },
+                "to": { "type": "integer", "minimum": 2 }
+              }
+            }
+          ]
+        }
       }
     },
     "sourceFields": {
@@ -393,8 +408,8 @@
       "required": ["snapshots", "latestSnapshot", "unfinishedSnapshot"],
       "properties": {
         "snapshots": {
-          "description": "How many finished snapshots of this source the database holds: complete ones and partial ones.",
-          "type": "integer",
+          "description": "How many finished snapshots of this source the database holds: complete ones and partial ones. Null where the database could not be read, as the `state` of the store says, which is then neither `ready` nor `missing`: nothing is known of the snapshots, and `latestSnapshot` and `unfinishedSnapshot` are null too.",
+          "type": ["integer", "null"],
           "minimum": 0
         },
         "unfinishedSnapshot": {
@@ -462,7 +477,10 @@
       "additionalProperties": false,
       "properties": {
         "file": { "description": "The database file, relative to the workspace.", "type": "string" },
-        "state": { "enum": ["ready", "missing", "outdated", "newer", "foreign", "busy", "unusable"] },
+        "state": {
+          "description": "`outdated`: an older version of OrgLens wrote the database, and it was not brought up to date. `status` brings such a database up to date and says `ready`, unless it cannot, as `problem` says. `doctor` never changes it.",
+          "enum": ["ready", "missing", "outdated", "newer", "foreign", "busy", "unusable"]
+        },
         "driver": {
           "description": "The SQLite binding that `store.driver` of `.orglens/local.toml` asks for: `node:sqlite` by default.",
           "enum": ["node:sqlite", "better-sqlite3"]

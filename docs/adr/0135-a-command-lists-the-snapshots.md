@@ -5,6 +5,7 @@
 - Decisions: none (asked for by the maintainer on 2026-12-08, with the choices the author made in building it, which
   the maintainer can strike. The command `snapshots list` extends record 0016)
 - Changed by: [0250](0250-a-command-deletes-snapshots.md), in one point: `snapshots` has the commands `delete` and `compact` beside `list`
+- Changed by: [0262](0262-a-command-that-reads-brings-an-older-database-up-to-date.md), in one point: `snapshots list` brings a database of an older schema up to date
 
 ## Context
 

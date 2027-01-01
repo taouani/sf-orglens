@@ -12,9 +12,12 @@
  * 3. Only then switch to write-ahead logging and run the migrations.
  *
  * Opening a database that is already current changes nothing in it. A
- * read-only open never changes the database, and refuses one that still
- * needs a migration. SQLite itself may create the `-wal` and `-shm` files
- * next to a database, also for a connection that only reads.
+ * read-only open of a database that still needs a migration migrates it
+ * first, through a connection of its own that writes, and reads only then
+ * (decision record 0262). It refuses such a database only where the file
+ * cannot be written, or where it was asked to leave the database as it is.
+ * SQLite itself may create the `-wal` and `-shm` files next to a database,
+ * also for a connection that only reads.
  *
  * Whatever a connection throws leaves the store as an `EngineError` with a
  * `STORE_` code.
@@ -23,6 +26,7 @@ import { accessSync, constants, existsSync, statSync } from 'node:fs';
 import { EngineError } from '../core/errors.ts';
 import type { SqlDatabase, SqlDriver, SqlRow, SqlStatement, SqlValue } from './driver.ts';
 import {
+  APPLICATION_ID,
   busy,
   checkSchemaState,
   migrate,
@@ -50,6 +54,17 @@ export interface OpenStoreOptions {
   /** Default: the SQLite binding built into Node.js. */
   readonly driver?: SqlDriver;
   readonly readOnly?: boolean;
+  /**
+   * For a read-only open: leaves a database that an older version of OrgLens wrote as it is, and refuses it with
+   * `STORE_OUTDATED`. Without it such a database is migrated before it is read.
+   */
+  readonly asItIs?: boolean;
+  /**
+   * Called before this open migrates a database that an older version of OrgLens wrote, with the schema version it
+   * found and the one of this build. What it throws ends the open, and the database stays as it was. It is not called
+   * for a database that is created.
+   */
+  readonly beforeMigration?: ((versions: { readonly from: number; readonly to: number }) => void) | undefined;
   /** How long to wait for a lock held by another process, in milliseconds. Default 5 seconds. */
   readonly busyTimeoutMs?: number;
   /** For tests. Default: the migrations of this build. */
@@ -105,6 +120,7 @@ function foreign(path: string, cause?: unknown): EngineError {
 }
 
 const CANNOT_WRITE = 'The workspace database, or the folder it is in, cannot be written.';
+const OLDER = 'The workspace database was written by an older version of OrgLens';
 const WRITE_HINT =
   'Check that you may write to the folder of the database and to the files in it. SQLite creates files next to the database, also when it only reads.';
 
@@ -156,9 +172,10 @@ function pause(milliseconds: number): void {
 export function openStore(options: OpenStoreOptions): Store {
   const busyTimeoutMs = timeoutOf(options.busyTimeoutMs);
   const deadline = Date.now() + busyTimeoutMs;
+  const applied: Applied = { from: undefined };
   for (;;) {
     try {
-      return openOnce(options, busyTimeoutMs);
+      return openOnce(options, busyTimeoutMs, applied);
     } catch (error) {
       // SQLite waits for most locks, but in a few moments it says "busy" at once, for example while the last
       // other connection closes and tidies up. Opening is safe to repeat, so "busy" is reported only once the
@@ -169,7 +186,12 @@ export function openStore(options: OpenStoreOptions): Store {
   }
 }
 
-function openOnce(options: OpenStoreOptions, busyTimeoutMs: number): Store {
+/** The version the first try found that migrated: a later try of the same open finds the database up to date. */
+interface Applied {
+  from: number | undefined;
+}
+
+function openOnce(options: OpenStoreOptions, busyTimeoutMs: number, applied: Applied): Store {
   const { path } = options;
   const driver = options.driver ?? nodeSqliteDriver;
   const readOnly = options.readOnly ?? false;
@@ -219,15 +241,53 @@ function openOnce(options: OpenStoreOptions, busyTimeoutMs: number): Store {
       }
       if (size > 0) {
         const look = connect(true);
-        identify(look);
+        const found = identify(look);
         look.close();
+        // A database that is created has no older form, and nothing else can be using it.
+        if (found.version > 0 && found.version < migrations.length) {
+          options.beforeMigration?.({ from: found.version, to: migrations.length });
+        }
       }
     }
   }
 
-  const database = connect(readOnly);
+  let database = connect(readOnly);
   let migrated: { from: number; to: number };
-  const state = identify(database);
+  let state = identify(database);
+  if (readOnly && !(state.empty && state.version === 0) && state.version < migrations.length) {
+    // The database is brought up to date before it is read. The connection that reads is closed meanwhile: it would
+    // hold the log of the other one in use.
+    database.close();
+    const found = state.version;
+    const outdated = (message: string, hint: string, reason?: string, cause?: unknown): EngineError =>
+      new EngineError('STORE_OUTDATED', message, {
+        hint,
+        details: { path, found, current: migrations.length, ...(reason === undefined ? {} : { reason }) },
+        cause,
+      });
+    if (options.asItIs === true) {
+      throw outdated(`${OLDER}.`, 'The next command that reads or writes the workspace brings it up to date.');
+    }
+    const cannotUpdate = `${OLDER}, and it cannot be brought up to date: the database, or the folder it is in, cannot be written.`;
+    let written: Store;
+    try {
+      written = openOnce({ ...options, readOnly: false }, busyTimeoutMs, applied);
+    } catch (cause) {
+      // Why a command that only reads has to write is said with the refusal.
+      if (cause instanceof EngineError && cause.code === 'STORE_FAILED' && cause.message === CANNOT_WRITE) {
+        const reason = cause.details?.['reason'];
+        throw outdated(cannotUpdate, WRITE_HINT, typeof reason === 'string' ? reason : undefined, cause);
+      }
+      throw cause;
+    }
+    // Where another process migrated in between, this open applied nothing.
+    migrated = written.migrated;
+    written.close();
+    database = connect(true);
+    state = identify(database);
+  } else {
+    migrated = { from: state.version, to: state.version };
+  }
   try {
     if (readOnly) {
       if (state.empty && state.version === 0) {
@@ -236,13 +296,6 @@ function openOnce(options: OpenStoreOptions, busyTimeoutMs: number): Store {
           details: { path },
         });
       }
-      if (state.version < migrations.length) {
-        throw new EngineError('STORE_OUTDATED', 'The workspace database was written by an older version of OrgLens.', {
-          hint: 'Run a command that writes to the workspace, such as "orglens analyse" or "orglens snapshot", to update it.',
-          details: { path, found: state.version, current: migrations.length },
-        });
-      }
-      migrated = { from: state.version, to: state.version };
     } else {
       const mode = database.prepare('PRAGMA journal_mode = WAL').get()?.['journal_mode'];
       if (mode !== 'wal') {
@@ -254,6 +307,8 @@ function openOnce(options: OpenStoreOptions, busyTimeoutMs: number): Store {
       database.exec('PRAGMA synchronous = NORMAL');
       migrated = migrate(database, driver, path, migrations);
     }
+    if (migrated.from < migrated.to) applied.from ??= migrated.from;
+    migrated = { from: applied.from ?? migrated.from, to: migrated.to };
     database.exec('PRAGMA foreign_keys = ON');
     database.exec(`PRAGMA cache_size = -${String(PAGE_CACHE_KIB)}`);
     if (readOnly) {
@@ -350,8 +405,9 @@ function openOnce(options: OpenStoreOptions, busyTimeoutMs: number): Store {
       guarded(() => {
         // A connection that reads keeps the log from being moved into the file, and the log would hold a second copy of
         // the database until it is. So nothing begins while one reads. A checkpoint notices it only where the log
-        // holds something: the version is written as it is, which puts a page there.
-        database.exec(`PRAGMA user_version = ${String(migrated.to)}`);
+        // holds something: the mark of the file is written as it is, which puts a page there. It is not the schema
+        // version, which a newer OrgLens can have raised since this store was opened.
+        database.exec(`PRAGMA application_id = ${String(APPLICATION_ID)}`);
         if (!moved()) throw busy(path, undefined);
         database.exec('VACUUM');
         // The new content stands in the log. The file is written, and cut, when the log is moved into it.

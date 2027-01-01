@@ -4,6 +4,7 @@
 - Date: 2026-11-12
 - Decisions: none (made during the build)
 - Changed by: [0250](0250-a-command-deletes-snapshots.md), in three points: deleting snapshots removes the contents that no snapshot uses any more, a store that only reads sees the state of its opening until it is closed, and the text of `STORE_BUSY` is another
+- Changed by: [0262](0262-a-command-that-reads-brings-an-older-database-up-to-date.md), in one point: a read-only open of a database that still needs a migration migrates it first, unless it is asked to leave the database as it is
 
 ## Context
 

@@ -5,6 +5,7 @@
 - Decisions: none (the first point of work package 1 of the plan of the correctness gate, with the choices the author
   made in it, which the maintainer can strike)
 - Changed by: [0214](0214-a-component-in-two-folders-is-read-from-one.md), in its first point: what is kept also names the files that are not read, and a kept resolution of an earlier version that holds a component defined twice is not used
+- Changed by: [0262](0262-a-command-that-reads-brings-an-older-database-up-to-date.md), in one point: a command that only reads brings a database of an older schema up to date, and no longer ends with `STORE_OUTDATED`
 
 ## Context
 

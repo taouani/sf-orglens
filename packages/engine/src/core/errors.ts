@@ -19,7 +19,8 @@ export const ERROR_CODES = {
   STORE_NOT_FOUND: 'The workspace has no database yet, and the command only reads.',
   STORE_FOREIGN: 'The file at the place of the workspace database was not created by OrgLens.',
   STORE_NEWER: 'The workspace database was written by a newer version of OrgLens.',
-  STORE_OUTDATED: 'The workspace database needs a migration, and the command only reads.',
+  STORE_OUTDATED:
+    'An older version of OrgLens wrote the workspace database, and it was not brought up to date: it cannot be written, or was to stay as it is.',
   STORE_BUSY: 'Another process holds the write lock of the workspace database.',
   STORE_MIGRATION_FAILED: 'A migration of the workspace database failed and was rolled back.',
   STORE_FAILED: 'The workspace database could not be opened, read or written.',

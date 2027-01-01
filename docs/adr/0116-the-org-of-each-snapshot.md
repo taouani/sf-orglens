@@ -4,6 +4,7 @@
 - Date: 2026-12-02
 - Decisions: none (builds the last part of work package 3 of the Phase 4 plan, with the choices the author made in it,
   which the maintainer can strike)
+- Changed by: [0262](0262-a-command-that-reads-brings-an-older-database-up-to-date.md), in one point: a command that only reads brings a database of an older schema up to date, and no longer ends with `STORE_OUTDATED`
 
 ## Context
 

@@ -1,9 +1,15 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUSY_PAUSES_MS } from '../src/api/atomic-write.ts';
 import type { LockRefusals } from '../src/api/config-lock.ts';
-import { holdLock, type SnapshotLockOptions, type SnapshotLockSystem } from '../src/api/snapshot-lock.ts';
+import { snapshotLockFiles, workspacePaths } from '../src/api/layout.ts';
+import {
+  holdLock,
+  refuseMigrationWhileHeld,
+  type SnapshotLockOptions,
+  type SnapshotLockSystem,
+} from '../src/api/snapshot-lock.ts';
 import { tempDirs } from './helpers/store.ts';
 
 const dirs = tempDirs();
@@ -148,5 +154,85 @@ describe('the lock of a snapshot (issue 49)', () => {
     expect(pauses).toEqual([first]);
     expect(readFileSync(lock, 'utf8')).toBe(`${other}\n`);
     expect(left).toEqual([]);
+  });
+});
+
+describe('a migration of the database while a snapshot of an org is taken (decision record 0262)', () => {
+  /** A workspace folder with these files in its data folder. */
+  const workspace = (files: Readonly<Record<string, string>>): ReturnType<typeof workspacePaths> => {
+    const paths = workspacePaths(dirs.next());
+    mkdirSync(paths.dataDir);
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(paths.dataDir, name), text);
+    return paths;
+  };
+
+  it('finds the locks of a workspace by their files, and none where it has no data folder yet', () => {
+    const paths = workspace({
+      'snapshot-uat.lock': '1\n',
+      'snapshot-prod.lock': '1\n',
+      'config.lock': '',
+      'orglens.db': '',
+    });
+    expect(snapshotLockFiles(paths)).toEqual([
+      { source: 'prod', file: paths.snapshotLockFile('prod') },
+      { source: 'uat', file: paths.snapshotLockFile('uat') },
+    ]);
+    expect(snapshotLockFiles(workspacePaths(join(dirs.next(), 'nothing-here')))).toEqual([]);
+  });
+
+  it('is refused where another process that is alive holds a lock, and names the source and the file', () => {
+    const paths = workspace({ 'snapshot-prod.lock': '999999999\n', 'snapshot-uat.lock': `${String(process.ppid)}\n` });
+    let thrown: unknown;
+    try {
+      refuseMigrationWhileHeld(snapshotLockFiles(paths));
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({
+      code: 'SNAPSHOT_RUNNING',
+      message:
+        'Another process is taking a snapshot of the source "uat", or is deleting snapshots, so the workspace database, which an older version of OrgLens wrote, cannot be brought up to date now.',
+      hint: `Wait for it to end. If no other OrgLens command is running, delete ${paths.snapshotLockFile('uat')}.`,
+      details: { source: 'uat' },
+    });
+    // Nothing was taken or removed.
+    expect(readFileSync(paths.snapshotLockFile('uat'), 'utf8')).toBe(`${String(process.ppid)}\n`);
+    expect(existsSync(paths.snapshotLockFile('prod'))).toBe(true);
+  });
+
+  it('is made where a lock is of a process that is gone, of this process, or holds no id of a process', () => {
+    const paths = workspace({
+      'snapshot-gone.lock': '999999999\n',
+      'snapshot-here.lock': `${String(process.pid)}\n`,
+      'snapshot-odd.lock': 'not a number\n',
+    });
+    expect(() => {
+      refuseMigrationWhileHeld(snapshotLockFiles(paths));
+    }).not.toThrow();
+    expect(() => {
+      refuseMigrationWhileHeld([]);
+    }).not.toThrow();
+  });
+
+  it('takes a lock that was given back in between for none, and reads one again that Windows refuses at first', () => {
+    const paths = workspace({ 'snapshot-prod.lock': `${String(process.ppid)}\n` });
+    const locks = snapshotLockFiles(paths);
+    const { system, pauses } = refusing('win32', 'EPERM', { read: 2 });
+    expect(() => {
+      refuseMigrationWhileHeld(locks, system);
+    }).toThrow('cannot be brought up to date now.');
+    expect(pauses).toEqual([first, second]);
+    rmSync(paths.snapshotLockFile('prod'));
+    expect(() => {
+      refuseMigrationWhileHeld(locks, system);
+    }).not.toThrow();
+    // A lock that cannot be read, such as one of another user, is not taken for a free one.
+    writeFileSync(paths.snapshotLockFile('prod'), '999999999\n');
+    expect(() => {
+      refuseMigrationWhileHeld(locks, refusing('linux', 'EACCES', { read: 1 }).system);
+    }).toThrow('cannot be brought up to date now.');
+    expect(() => {
+      refuseMigrationWhileHeld(locks, refusing('linux', 'EACCES', {}).system);
+    }).not.toThrow();
   });
 });

@@ -19,9 +19,10 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { doctor } from '../src/api/doctor.ts';
 import { workspacePaths } from '../src/api/layout.ts';
-import { initWorkspace, inspectConfig, inspectStore, openWorkspace } from '../src/api/workspace.ts';
+import { initWorkspace, inspectConfig, inspectStore, openWorkspace, type Workspace } from '../src/api/workspace.ts';
+import { MIGRATIONS } from '../src/store/migrate.ts';
 import { openStore } from '../src/store/open.ts';
-import { canLoseAccess, DRIVERS, tempDirs } from './helpers/store.ts';
+import { canLoseAccess, codeOf, DRIVERS, tempDirs } from './helpers/store.ts';
 
 /** Links and file permissions as on Linux and macOS. Windows has neither in this form. */
 const posix = process.platform !== 'win32';
@@ -61,6 +62,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
       root: dir,
       created: ['orglens.toml', '.orglens/.gitignore', '.orglens/orglens.db'],
       existing: false,
+      migrated: null,
     });
     expect(read(dir, 'orglens.toml')).toContain('name = "client-a"');
     expect(read(dir, '.orglens/.gitignore')).toBe('*\n');
@@ -87,10 +89,15 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
     const config = '# ours\nschema_version = 1\n\n[sources.prod]\nkind = "org"\n';
     writeFileSync(join(dir, 'orglens.toml'), config);
     const first = await initWorkspace({ dir, env });
-    expect(first).toEqual({ root: dir, created: ['.orglens/.gitignore', '.orglens/orglens.db'], existing: true });
+    expect(first).toEqual({
+      root: dir,
+      created: ['.orglens/.gitignore', '.orglens/orglens.db'],
+      existing: true,
+      migrated: null,
+    });
     expect(read(dir, 'orglens.toml')).toBe(config);
     const second = await initWorkspace({ dir, env });
-    expect(second).toEqual({ root: dir, created: [], existing: true });
+    expect(second).toEqual({ root: dir, created: [], existing: true, migrated: null });
     expect(read(dir, 'orglens.toml')).toBe(config);
     // A name cannot be given to a workspace that has its configuration: the file is never changed by init.
     const named = await failure(() => initWorkspace({ dir, name: 'other', env }));
@@ -107,6 +114,7 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
     const paths = workspacePaths(dir);
     const config = inspectConfig(paths, env);
     if (!config.ok) throw new Error('The configuration must be valid.');
+    await (await openWorkspace({ root: dir, env })).sources.add({ name: 'prod', kind: 'org' });
     const database = new DatabaseSync(paths.databaseFile);
     database.exec('PRAGMA user_version = 99');
     database.close();
@@ -118,6 +126,157 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
     });
     const status = await (await openWorkspace({ root: dir, env })).status();
     expect(status.store.state).toBe('newer');
+    expect(status.sources).toMatchObject([{ name: 'prod', snapshots: null, latestSnapshot: null }]);
+  });
+
+  /** A workspace with one source whose database is as the version before the last migration left it, with no snapshot. */
+  const olderWorkspace = (): { dir: string; database: string; older: number } => {
+    const dir = dirs.next();
+    writeFileSync(join(dir, 'orglens.toml'), 'schema_version = 1\n\n[sources.prod]\nkind = "org"\n');
+    const paths = workspacePaths(dir);
+    mkdirSync(paths.dataDir);
+    openStore({ path: paths.databaseFile, driver, migrations: MIGRATIONS.slice(0, -1) }).close();
+    return { dir, database: paths.databaseFile, older: MIGRATIONS.length - 1 };
+  };
+  /** True while the database is as the older version left it. Looking changes nothing, and leaves no file open. */
+  const isOlder = (database: string): boolean =>
+    codeOf(() => {
+      openStore({ path: database, driver, readOnly: true, asItIs: true }).close();
+    }) === 'STORE_OUTDATED';
+  /** What the log of a workspace says of migrations. */
+  const migrationsLogged = (dir: string): unknown[] =>
+    logLines(dir)
+      .map((line) => JSON.parse(line) as { event?: string; from?: number; to?: number })
+      .filter((line) => line.event === 'store.migrated')
+      .map(({ from, to }) => ({ from, to }));
+
+  it('brings a database of an older version up to date for a command that only reads, and says so (record 0262)', async () => {
+    const { dir, database, older } = olderWorkspace();
+    const told: unknown[] = [];
+    const options = { onStoreMigrated: (migration: unknown) => told.push(migration) };
+    const workspace = await openWorkspace({ root: dir, env }, options);
+
+    // `doctor` looks and changes nothing.
+    const check = (await doctor({ root: dir, env })).checks.find(({ id }) => id === 'store');
+    expect(check).toMatchObject({
+      status: 'warning',
+      summary:
+        'The database was written by an older version of OrgLens. The next command that reads or writes the workspace brings it up to date.',
+      details: { state: 'outdated', schemaVersion: null },
+    });
+    expect(isOlder(database)).toBe(true);
+    expect(told).toEqual([]);
+
+    // The first command that reads migrates, says so once, and answers.
+    expect(await workspace.snapshots.list()).toEqual({ snapshots: [] });
+    const migration = { from: older, to: MIGRATIONS.length };
+    expect(told).toEqual([migration]);
+    expect(migrationsLogged(dir)).toEqual([migration]);
+    expect(isOlder(database)).toBe(false);
+    const status = await workspace.status();
+    expect(status.store).toMatchObject({ state: 'ready', schemaVersion: MIGRATIONS.length, problem: null });
+    expect(status.sources).toMatchObject([{ name: 'prod', snapshots: 0, latestSnapshot: null }]);
+    expect(told).toEqual([migration]);
+
+    // A client that fails on being told leaves no connection open: Windows could not remove the folder then.
+    const failing = olderWorkspace();
+    const refusal = new Error('not written');
+    const client = await openWorkspace(
+      { root: failing.dir, env },
+      {
+        onStoreMigrated: () => {
+          throw refusal;
+        },
+      },
+    );
+    await expect(client.snapshots.list()).rejects.toThrow('not written');
+    expect(await client.snapshots.list()).toEqual({ snapshots: [] });
+
+    // `status` does so too, and so does a command that writes.
+    for (const command of ['status', 'compact', 'snapshot'] as const) {
+      const other = olderWorkspace();
+      const again: unknown[] = [];
+      const opened = await openWorkspace({ root: other.dir, env }, { onStoreMigrated: (one) => again.push(one) });
+      if (command === 'status') {
+        const { store } = await opened.status();
+        // The size is that of the database as it is now.
+        expect(store).toMatchObject({ state: 'ready', sizeBytes: statSync(other.database).size });
+      }
+      if (command === 'compact') await opened.snapshots.compact();
+      if (command === 'snapshot') {
+        mkdirSync(join(other.dir, 'project', 'force-app'), { recursive: true });
+        writeFileSync(join(other.dir, 'project', 'sfdx-project.json'), '{"packageDirectories":[{"path":"force-app"}]}');
+        await opened.sources.add({ name: 'work', kind: 'git', repo: 'project' });
+        expect(await opened.snapshot('work')).toMatchObject({ snapshot: { id: 1, files: 0 } });
+      }
+      expect(again).toEqual([migration]);
+      expect(migrationsLogged(other.dir)).toEqual([migration]);
+    }
+  });
+
+  it('brings it up to date for each command that needs the database, and not for the list of sources', async () => {
+    const commands: Readonly<Record<string, (workspace: Workspace) => Promise<unknown>>> = {
+      coverage: (workspace) => workspace.coverage('prod'),
+      list: (workspace) => workspace.list('prod', 'ApexClass'),
+      impact: (workspace) => workspace.impact('prod', 'Invoice__c'),
+      access: (workspace) => workspace.access('prod', 'Invoice__c'),
+      show: (workspace) => workspace.show('prod', 'Invoice__c'),
+      compare: (workspace) => workspace.compare({ source: 'prod' }, { source: 'prod' }),
+      analyse: (workspace) => workspace.analyse('prod'),
+      delete: (workspace) => workspace.snapshots.delete({ snapshots: [1], dryRun: true }),
+    };
+    for (const [name, command] of Object.entries(commands)) {
+      const { dir, database, older } = olderWorkspace();
+      const told: unknown[] = [];
+      const workspace = await openWorkspace({ root: dir, env }, { onStoreMigrated: (one) => told.push(one) });
+      await workspace.sources.list();
+      expect(isOlder(database), name).toBe(true);
+      // The database holds no snapshot, and that is the answer: not that an older version wrote it.
+      expect((await failure(() => command(workspace))).code, name).toBe('SNAPSHOT_NOT_FOUND');
+      expect(told, name).toEqual([{ from: older, to: MIGRATIONS.length }]);
+      expect(isOlder(database), name).toBe(false);
+    }
+  });
+
+  it('does not bring a database up to date while another process takes a snapshot of an org (record 0262)', async () => {
+    const { dir, database } = olderWorkspace();
+    const told: unknown[] = [];
+    const workspace = await openWorkspace({ root: dir, env }, { onStoreMigrated: (one) => told.push(one) });
+    // The process that started the tests is alive, and is not this one.
+    const lock = workspacePaths(dir).snapshotLockFile('uat');
+    writeFileSync(lock, `${String(process.ppid)}\n`);
+
+    const refused = {
+      code: 'SNAPSHOT_RUNNING',
+      message: expect.stringContaining('cannot be brought up to date now') as string,
+      details: { source: 'uat' },
+    };
+    expect(await failure(() => workspace.snapshots.list())).toMatchObject(refused);
+    expect(await failure(() => workspace.snapshots.compact())).toMatchObject(refused);
+    expect(await failure(() => initWorkspace({ dir, env }))).toMatchObject(refused);
+    // `status` says what it found, and that nothing is known of the snapshots: not that there are none.
+    const status = await workspace.status();
+    expect(status.store).toMatchObject({
+      state: 'outdated',
+      schemaVersion: null,
+      problem: expect.stringContaining('Another process is taking a snapshot of the source "uat"') as string,
+    });
+    expect(status.sources).toMatchObject([
+      { name: 'prod', snapshots: null, latestSnapshot: null, unfinishedSnapshot: null },
+    ]);
+    expect(isOlder(database)).toBe(true);
+    expect(told).toEqual([]);
+
+    rmSync(lock);
+    expect(await initWorkspace({ dir, env })).toEqual({
+      root: dir,
+      // The file that keeps the data folder out of Git was written by the call that was refused.
+      created: [],
+      existing: true,
+      migrated: { from: MIGRATIONS.length - 1, to: MIGRATIONS.length },
+    });
+    expect(await initWorkspace({ dir, env })).toMatchObject({ created: [], migrated: null });
+    expect((await workspace.status()).sources).toMatchObject([{ name: 'prod', snapshots: 0 }]);
   });
 
   it('reports the snapshots of each source', async () => {
@@ -205,11 +364,13 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
 
   it('reports a database that is missing or is not one of OrgLens', async () => {
     const dir = dirs.next();
-    writeFileSync(join(dir, 'orglens.toml'), 'schema_version = 1\n');
+    writeFileSync(join(dir, 'orglens.toml'), 'schema_version = 1\n\n[sources.prod]\nkind = "org"\n');
     const workspace = await openWorkspace({ root: dir, env });
     const missing = await workspace.status();
     expect(missing.store).toMatchObject({ state: 'missing', schemaVersion: null, sizeBytes: null });
     expect(missing.store.problem).not.toBeNull();
+    // A database that does not exist holds no snapshot.
+    expect(missing.sources).toMatchObject([{ name: 'prod', snapshots: 0, latestSnapshot: null }]);
     expect(existsSync(join(dir, '.orglens'))).toBe(false);
 
     mkdirSync(join(dir, '.orglens'));
@@ -217,6 +378,8 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
     const foreign = await workspace.status();
     expect(['foreign', 'unusable']).toContain(foreign.store.state);
     expect(foreign.store.sizeBytes).toBeGreaterThan(1000);
+    // Of a file that could not be read, nothing is known.
+    expect(foreign.sources).toMatchObject([{ name: 'prod', snapshots: null, latestSnapshot: null }]);
 
     const report = await doctor({ root: dir, env });
     expect(report.ok).toBe(false);
