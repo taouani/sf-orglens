@@ -292,18 +292,23 @@ describe('a class that many places use, each for the record whose name its calle
     const records = Object.fromEntries(
       numbers.map((one) => [`Mild_${one}`, { Of__c: `Spot_${one}__c`, Aim__c: `Hem_${one}__c` }]),
     );
-    const classes = { Hue: hue(WAYS['a query']), Tone: places(64) };
-    const named = namedByText(reader, sorter, undefined, records, classes, { ...SAME, ...objects })['run'];
     // The two records that every test has, and the 40: no field beside an object of another record, and no warning.
-    expect(named).toEqual(
-      [
-        'swatch',
-        'swatch.red',
-        'tile',
-        'tile.brim',
-        ...numbers.flatMap((one) => [`spot_${one}`, `spot_${one}.hem_${one}`]),
-      ].sort(),
-    );
+    const each = [
+      'swatch',
+      'swatch.red',
+      'tile',
+      'tile.brim',
+      ...numbers.flatMap((one) => [`spot_${one}`, `spot_${one}.hem_${one}`]),
+    ].sort();
+    // Also where a loop finds the record: each text names a record of its own, and all of them the one place that
+    // makes the object, which ties every pair and is not asked beside the record.
+    for (const way of [WAYS['a query'], WAYS['a loop']]) {
+      for (const count of [1, 64]) {
+        const classes = { Hue: hue(way), Tone: places(count) };
+        const named = namedByText(reader, sorter, undefined, records, classes, { ...SAME, ...objects })['run'];
+        expect(named).toEqual(each);
+      }
+    }
   });
 });
 
@@ -549,6 +554,12 @@ describe('an object that a member makes before a loop over the records of custom
     const classes = { Hue: hueOf([one]), Tone: toneOf('static void warm() { new Sorter().one().run(); }') };
     return namedByText(reader, SORTER, undefined, records, classes)['run'];
   };
+  /** The two statements of a round that give the object the two names of its record. */
+  const [FIRST, SECOND] = ['made.chosen = rule.Of__c;', 'made.rim = rule.Aim__c;'];
+  /** Each name of a record beside the one of the other record, which the objects lack. */
+  const CROSSED = ['none.brim', 'none.red', ...EACH_OF_BOTH];
+  /** A condition that no record and no parameter says anything of. */
+  const LEAVES = "UserInfo.getName() == 'x'";
 
   it('holds what two rounds give it, each of a record of its own: the record of a round ties nothing to another', () => {
     const rounds = `if (rule.DeveloperName == 'Warm') { hue.chosen = rule.Of__c; } if (rule.DeveloperName == 'Edge') { hue.rim = rule.Aim__c; }`;
@@ -610,6 +621,69 @@ describe('an object that a member makes before a loop over the records of custom
     // So does a clause of a `try`, which runs only where the block stops.
     const onFault = 'try { made.chosen = rule.Of__c; } catch (Exception e) { made.rim = rule.Aim__c; }';
     expect(run(onFault)).toEqual(['none.brim', 'none.red', ...EACH_OF_BOTH]);
+  });
+
+  it('holds them together where what stands between leaves only a loop of its own, or ends the member', () => {
+    const between = [
+      "for (String name : new String[]{ 'x' }) { if (name == 'y') { break; } }",
+      "for (String name : new String[]{ 'x' }) { if (name == 'y') { continue; } }",
+      'Integer some = 0; do { some++; if (some > 2) { break; } } while (some < 5);',
+      // What is thrown here ends the member: no clause of a `try` around it takes it.
+      'try { System.debug(rule); } catch (Exception e) { throw e; }',
+      `if (${LEAVES}) { throw new IllegalArgumentException('x'); }`,
+    ];
+    for (const one of between) expect(run(`${FIRST} ${one} ${SECOND}`)).toEqual(EACH_OF_BOTH);
+    // A `return` in a loop of its own leaves the round too.
+    const returns = "for (String name : new String[]{ 'x' }) { if (name == 'y') { return made; } }";
+    expect(run(`${FIRST} ${returns} ${SECOND}`)).toEqual(CROSSED);
+    // So does a `throw` that a clause of the member takes: the round goes on after the statement with one name given.
+    const thrown = `if (${LEAVES}) { throw new IllegalArgumentException('x'); }`;
+    expect(run(`try { ${FIRST} ${thrown} ${SECOND} } catch (Exception e) { System.debug(e); }`)).toEqual(CROSSED);
+    // What follows the statement runs wherever what stands before it does, since the clause takes what is thrown.
+    const taken = `try { ${thrown} } catch (Exception e) { System.debug(e); }`;
+    expect(run(`${FIRST} ${taken} ${SECOND}`)).toEqual(EACH_OF_BOTH);
+    expect(run(`try { ${FIRST} ${taken} ${SECOND} } catch (Exception e) { System.debug(e); }`)).toEqual(EACH_OF_BOTH);
+    // What a clause throws is taken by no clause of its own statement: it ends the member.
+    const clause = `try { System.debug(rule); } catch (Exception e) { ${FIRST} ${thrown} ${SECOND} }`;
+    expect(run(clause)).toEqual(EACH_OF_BOTH);
+  });
+
+  it('reads the block after `finally` in the line that its statement starts in: it runs however the block ends', () => {
+    expect(run(`try { ${FIRST} } finally { ${SECOND} }`)).toEqual(EACH_OF_BOTH);
+    expect(run(`${FIRST} try { if (${LEAVES}) { continue; } } finally { ${SECOND} }`)).toEqual(EACH_OF_BOTH);
+    // A round that leaves the block before the first statement gives the second name alone.
+    expect(run(`try { if (${LEAVES}) { continue; } ${FIRST} } finally { ${SECOND} }`)).toEqual(CROSSED);
+  });
+
+  it('reads the block of `System.runAs` in the line around it, and a `when` and the step of a loop as lines of their own', () => {
+    expect(run(`${FIRST} System.runAs(new User()) { ${SECOND} }`)).toEqual(EACH_OF_BOTH);
+    const when = `switch on UserInfo.getName() { when 'x' { ${SECOND} } when else { System.debug(rule); } }`;
+    expect(run(`${FIRST} ${when}`)).toEqual(CROSSED);
+    // What a loop does after each round, it does not do where no round runs.
+    expect(run(`${FIRST} for (Integer some = 0; some < 2; made.rim = rule.Aim__c) { some++; }`)).toEqual(CROSSED);
+  });
+
+  it('reads an arm of a condition as a line of its own: the code can leave it out', () => {
+    const pick = 'public Boolean pick(String name) { rim = name; return true; }';
+    const arms = [
+      `Boolean wide = ${LEAVES} && made.pick(rule.Aim__c);`,
+      `Boolean wide = ${LEAVES} || made.pick(rule.Aim__c);`,
+      `Boolean wide = ${LEAVES} ? made.pick(rule.Aim__c) : false;`,
+    ];
+    for (const choice of arms) {
+      const one = `public static Hue one() { Hue made = new Hue(); ${EACH_RULE} { ${FIRST} ${choice} } return made; }`;
+      const classes = { Hue: hueOf([pick, one]), Tone: toneOf('static void warm() { new Sorter().one().run(); }') };
+      expect(namedByText(reader, SORTER, undefined, {}, classes)['run']).toEqual(CROSSED);
+    }
+  });
+
+  it('reads what stands after `&&` and `||` under the condition of what stands before', () => {
+    // The query runs for the records of the paint alone, as in an `if` of the same condition.
+    const query = "Database.query('SELECT Id FROM ' + rule.Of__c).isEmpty()";
+    const member = (condition: string): string => `public void run() { ${EACH_RULE} { Boolean wide = ${condition}; } }`;
+    expect(namedBy([member(`rule.Coat__c == 'Paint' && ${query}`)])['run']).toEqual(['swatch']);
+    expect(namedBy([member(`rule.Coat__c != 'Paint' || ${query}`)])['run']).toEqual(['swatch']);
+    expect(namedBy([member(`rule.Coat__c == 'Paint' || ${query}`)])['run']).toEqual(['tile']);
   });
 
   it('holds what a call of a round gives it with what the round gives beside the call, where the method gives it in any case', () => {
@@ -800,6 +874,24 @@ describe('what the members of a snapshot give the objects of a class, each its o
     for (const choice of arms) {
       const member = `public void run(Boolean wide) { ${start} ${choice} ${QUERY_OF_HUE} }`;
       expect(namedBy([member], { Hue: hue })['run']).toEqual(EACH_OF_BOTH);
+    }
+  });
+
+  it('is what the arm that runs gives it, where a call says which one runs', () => {
+    const given = (condition: string, wide: string): string[] | undefined => {
+      const make = `static String make(Boolean wide) { String text = 'Swatch__c'; ${condition} return text; }`;
+      const member = `public void run() { Database.query('SELECT Id FROM ' + make(${wide})); }`;
+      return namedBy([make, member])['run'];
+    };
+    const arms = {
+      "Boolean other = wide && (text = 'Tile__c') != null;": ['tile', 'swatch'],
+      "Boolean other = wide || (text = 'Tile__c') != null;": ['swatch', 'tile'],
+      "String other = wide ? (text = 'Tile__c') : null;": ['tile', 'swatch'],
+      "String other = wide ? null : (text = 'Tile__c');": ['swatch', 'tile'],
+    };
+    for (const [condition, [whereTrue, whereFalse]] of Object.entries(arms)) {
+      expect(given(condition, 'true')).toEqual([whereTrue]);
+      expect(given(condition, 'false')).toEqual([whereFalse]);
     }
   });
 

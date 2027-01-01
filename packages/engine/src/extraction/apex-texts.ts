@@ -3356,6 +3356,25 @@ const apart = (on: ReadonlySet<number>, records: ReadonlyMap<number, ReadonlySet
 };
 
 /**
+ * How many pairs of a text of one form and a text of another one variable ties, counted as far as `most`: a pair once
+ * for each record that both texts name.
+ */
+function pairsTiedBy(left: Side, mine: Form, right: Side, theirs: Form, variable: number, most: number): number {
+  const named = new Map<string, number>();
+  for (const one of mine.texts) {
+    for (const name of left.records[one]?.get(variable) ?? []) named.set(name, (named.get(name) ?? 0) + 1);
+  }
+  let count = 0;
+  for (const other of theirs.texts) {
+    for (const name of right.records[other]?.get(variable) ?? []) {
+      count += named.get(name) ?? 0;
+      if (count >= most) return count;
+    }
+  }
+  return count;
+}
+
+/**
  * The pairs of a text of one form and a text of another that a variable that holds a record can tie: both are made
  * under a condition on the variable, and one record fits both. Not `whole` where they are more than `MOST_PAIRS`, or
  * take more than `MOST_STEPS` steps to find: then the pairs are the first of them, and the texts are not held apart by
@@ -3373,14 +3392,23 @@ function tiedPairs(
   // A variable on which each text of both forms is made under a condition ties every pair that can be made: the one
   // that names the fewest records says them all, and the others are not asked. A condition that names the places where
   // the objects of a class are made, or the calls that give them a text, names as many for each text as there are
-  // (decision record 0261).
+  // (decision record 0261). Of two that name as many, the one that ties fewer pairs is asked: a record of its own for
+  // each text, not the one place that makes every object.
   let only: number | undefined;
   let fewest = Infinity;
+  let tiedByOnly: number | undefined;
   for (const variable of mine.onEach) {
     if (!theirs.onEach.has(variable)) continue;
     let count = 0;
     for (const other of theirs.texts) count += right.records[other]?.get(variable)?.size ?? 0;
-    if (count < fewest) [only, fewest] = [variable, count];
+    if (count > fewest) continue;
+    if (count < fewest || only === undefined) {
+      [only, fewest, tiedByOnly] = [variable, count, undefined];
+      continue;
+    }
+    tiedByOnly ??= pairsTiedBy(left, mine, right, theirs, only, Infinity);
+    const tied = pairsTiedBy(left, mine, right, theirs, variable, tiedByOnly);
+    if (tied < tiedByOnly) [only, tiedByOnly] = [variable, tied];
   }
   const ties = (variable: number, on: ReadonlySet<number>): boolean =>
     only === undefined ? on.has(variable) : variable === only;

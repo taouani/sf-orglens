@@ -509,11 +509,12 @@ came in.
 ## Record 0261 (1 January 2027)
 
 Record 0261 reads an object in the member that makes it, and keeps together what one record of custom metadata gives it.
-As the draws see the eight codebases, without the model of the standard objects, it adds 175 references, which are held
+As the draws see the eight codebases, without the model of the standard objects, it adds 178 references, which are held
 apart from the draws as those of records 0257 and 0259 are, by their hashes in
-[since-the-samples.txt](since-the-samples.txt) `[run]`. It takes 142 away: 125 of those that record 0259 added, whose
-hashes left the file, and 17 that the draws hold, listed in [since-the-draw.tsv](../phase-3/since-the-draw.tsv) `[run]`.
-None of the 142 stood in the sample, and the draw is as it was `[run]`. The places were read beside their code `[read]`:
+[since-the-samples.txt](since-the-samples.txt) `[run]`. It takes 157 away: 125 of those that record 0259 added and 15 of
+those that record 0257 added, whose hashes left the file, and 17 that the draws hold, listed in
+[since-the-draw.tsv](../phase-3/since-the-draw.tsv) `[run]`. None of the 157 stood in the sample, and the draw is as it
+was `[run]`. The places were read beside their code `[read]`:
 
 - **The 17 of the draws** are `possible` reads and writes of `Contact` in a test class of EDA,
   `AFFL_MultiRecordType_TEST.cls`, where its tests hand on or read the name of a field that an object of their test data
@@ -533,7 +534,14 @@ None of the 142 stood in the sample, and the draw is as it was `[run]`. The plac
   builders of other objects, while the builder of contacts names four other fields. The model of the standard objects
   knows `CurrencyIsoCode` and `CreatedDate` on these objects, so with it four of the five are still read: a field that
   its object has is not sorted out.
-- **Eight of the 175 are wrong, by limits that stay.** `AsyncApexJob.CurrencyIsoCode` at `TEST_SObjectGateway.cls:417`
+- **The 15 of record 0257, and three of the 178,** are of one method of NPSP, `fillMapWrapper` of
+  `ALLO_Allocations_TDTM.cls`, which asks of each record it is handed
+  `parent instanceof Opportunity && parent.get('CampaignId') != null`, and the same of two more fields. Point 12 of the
+  record reads what stands after `&&` under the condition before it, so the method reads `CampaignId` and
+  `npe03__Recurring_Donation__c` of `Opportunity` and `npe01__Opportunity__c` of `npe01__OppPayment__c` itself, at
+  lines 1116 to 1120: the three are right. Before, six calls of it read the fields with the object of the records
+  they hand over, six of the 15 times on the object of another line, as `npe01__Opportunity__c` of `Opportunity`.
+- **Eight of the 178 are wrong, by limits that stay.** `AsyncApexJob.CurrencyIsoCode` at `TEST_SObjectGateway.cls:417`
   and `:433` of NPSP: the member makes its query builder there, the object is right, and the builder adds the field only
   where a call asks for it, which these do not (record 0259: a list of a class holds what every method of the class
   adds). And `Name` and `RecordTypeId` of three objects of the field mappings at `GE_Template.cls:528` of NPSP, which are
@@ -543,7 +551,7 @@ None of the 142 stood in the sample, and the draw is as it was `[run]`. The plac
   them, and a test. The 33 are the objects and the fields that `CRLP_DefaultConfigBuilder_SVC` gives the rules it
   makes, as `Opportunity` and `IsWon`, which these methods never read for them: a text that several members give, each
   to an object that it makes, is read of the object of another member too (a limit of the record).
-- **With the model**, which is how a repository is analysed, the record adds 175 references and takes 116 away.
+- **With the model**, which is how a repository is analysed, the record adds 178 references and takes 131 away.
 
 ## Not done
 

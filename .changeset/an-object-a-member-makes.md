@@ -11,4 +11,6 @@ project with such a class at hundreds of places no longer runs out of memory. A 
 sorted as a query, a field that a record leaves empty leaves the other fields of the record as they are, and a name that
 a loop makes with its counter is read for each number. A query with more than 16 forms, which is kept as one text with
 parts that can be left out, no longer reads the conditions of one use on the object of another. A field that Salesforce
-gives the share object of a custom object, as `ParentId`, is read of that object (decision record 0261).
+gives the share object of a custom object, as `ParentId`, is read of that object. What a call or an assignment behind
+`&&`, `||` or `??`, or in an arm of `?:`, gives a variable is one of two ways, as after an `if`: the variable holds
+that, or what it held before (decision record 0261).

@@ -950,6 +950,57 @@ function isObjectType(type: Type): boolean {
 /** The operators that give a Boolean. */
 const COMPARISONS: ReadonlySet<string> = new Set(['==', '!=', '===', '!==', '<', '>', '<=', '>=', '&&', '||']);
 
+/** Whether a statement holds a `return` or a `break` or `continue` of a loop around it, and a `throw` it does not take. */
+interface WaysOut {
+  readonly jumps: boolean;
+  readonly throws: boolean;
+}
+
+/** How a statement can leave the code around it. A loop keeps its own `break` and `continue`, a `catch` a `throw`. */
+function leavesBy(stmt: Stmt | undefined): WaysOut {
+  if (stmt === undefined) return { jumps: false, throws: false };
+  const either = (inner: readonly (Stmt | undefined)[]): WaysOut => {
+    const all = inner.map(leavesBy);
+    return { jumps: all.some((one) => one.jumps), throws: all.some((one) => one.throws) };
+  };
+  switch (stmt.kind) {
+    case 'return':
+    case 'break':
+    case 'continue':
+      return { jumps: true, throws: false };
+    case 'throw':
+      return { jumps: false, throws: true };
+    case 'block':
+      return either(stmt.stmts);
+    case 'if':
+      return either([stmt.then, stmt.else]);
+    case 'for':
+    case 'foreach':
+    case 'while': {
+      // Only a `return` leaves the loop and the code around it.
+      let returns = false;
+      eachStmt(stmt.body, ({ kind }) => {
+        if (kind === 'return') returns = true;
+      });
+      return { jumps: returns, throws: leavesBy(stmt.body).throws };
+    }
+    case 'try': {
+      const block = leavesBy(stmt.block);
+      const after = either([...stmt.catches.map((clause) => clause.block), stmt.finally]);
+      return {
+        jumps: block.jumps || after.jumps,
+        throws: (block.throws && stmt.catches.length === 0) || after.throws,
+      };
+    }
+    case 'switch':
+      return either(stmt.whens.map((when) => when.block));
+    case 'runas':
+      return leavesBy(stmt.block);
+    default:
+      return { jumps: false, throws: false };
+  }
+}
+
 /** The arm of a condition that runs nothing, as the one beside what stands after `&&` (`Resolver.eitherArm`). */
 const NOTHING_RUNS = (): undefined => undefined;
 
@@ -2822,6 +2873,8 @@ interface Context {
    * wherever the first of them runs.
    */
   line?: number | undefined;
+  /** How many blocks of a `try` with a `catch` stand around what is read: a clause takes what is thrown there. */
+  tries?: number | undefined;
   /** The parameters of the method that is read, by their variables, with their places in the list of parameters. */
   readonly params?: ReadonlyMap<Local, number>;
   /**
@@ -6680,6 +6733,10 @@ class Resolver implements ApexResolver {
     const stops: Way[] = [];
     ctx.stops = stops;
     ctx.leavesOnly = false;
+    // The block stands in the line around the statement. A `throw` in it leaves its line where a clause takes it
+    // (`canLeave`): the member goes on then, with what the block gave before.
+    const { line, tries = 0 } = ctx;
+    ctx.tries = tries + (stmt.catches.length > 0 ? 1 : 0);
     const between: Way[] = [{ texts: new Map(ctx.texts), under: around }];
     this.inScope(() => {
       let part = 0;
@@ -6691,6 +6748,7 @@ class Resolver implements ApexResolver {
     });
     const goesOn: Way[] = ctx.ended === true ? [] : [this.here()];
     const caught = merged([...between, ...stops]);
+    ctx.tries = tries;
     for (const clause of stmt.catches) {
       ctx.texts = new Map(caught);
       ctx.ended = ended;
@@ -6703,6 +6761,9 @@ class Resolver implements ApexResolver {
     }
     ctx.stops = outer;
     ctx.leavesOnly = leavesOnly;
+    // The block after `finally` runs wherever the statement started, and so does what follows a statement that nothing
+    // leaves: both stand in the line that the statement started in.
+    ctx.line = line;
     const after = goesOn.length === 0 ? caught : Resolver.merged(goesOn.map((way) => way.texts));
     ctx.texts = after;
     ctx.ended = ended;
@@ -7001,11 +7062,12 @@ class Resolver implements ApexResolver {
       if (op === '&&' || op === '||') {
         const a = this.condition(expr.left);
         // What stands after `&&` runs where the left side holds, and after `||` where it does not (`eitherArm`).
+        const [skipped, run] = op === '&&' ? [a.no, a.yes] : [a.yes, a.no];
         const [, b] = this.eitherArm(
           NOTHING_RUNS,
-          () => this.condition(expr.right),
+          () => this.underWay(run, () => this.condition(expr.right)),
           [expr.right],
-          op === '&&' ? [a.no, a.yes] : [a.yes, a.no],
+          [skipped, run],
         );
         // Both sides hold where `&&` holds. Where it does not, one of them does not, which is a condition only where
         // both say the same of one parameter.
@@ -7808,18 +7870,22 @@ class Resolver implements ApexResolver {
     return this.lineCount;
   }
 
-  /** Whether a statement holds one that leaves the code around it: `return`, `throw`, `break` or `continue`. */
-  private readonly leaving = new WeakMap<Stmt, boolean>();
+  /** How a statement can leave the code around it (`leavesBy`). */
+  private readonly leaving = new WeakMap<Stmt, WaysOut>();
 
+  /**
+   * Whether a statement can leave the line it stands in, so that what follows it does not run each time it does: by a
+   * `return`, by a `break` or a `continue` of a loop around it, not of one inside it, or by a `throw` that no `catch`
+   * inside it takes, where a `catch` of a `try` around the statement does (`Context.tries`). Without one, a `throw`
+   * ends the member, and only a block after `finally` reads what the line gave.
+   */
   private canLeave(stmt: Stmt): boolean {
-    const known = this.leaving.get(stmt);
-    if (known !== undefined) return known;
-    let leaves = false;
-    eachStmt(stmt, ({ kind }) => {
-      if (kind === 'return' || kind === 'throw' || kind === 'break' || kind === 'continue') leaves = true;
-    });
-    this.leaving.set(stmt, leaves);
-    return leaves;
+    let known = this.leaving.get(stmt);
+    if (known === undefined) {
+      known = leavesBy(stmt);
+      this.leaving.set(stmt, known);
+    }
+    return known.jumps || (known.throws && (this.context.tries ?? 0) > 0);
   }
 
   /**
@@ -7913,7 +7979,11 @@ class Resolver implements ApexResolver {
             this.branches([
               () => {
                 this.round(stmt.body);
+                // What a loop does after a round, it does not do after one that ends the loop: a line of its own.
+                const { line } = this.context;
+                if (stmt.update.length > 0) this.context.line = this.lineAt(stmt.update, 0);
                 for (const update of stmt.update) this.ev(update);
+                this.context.line = line;
               },
               () => undefined,
             ]);

@@ -317,8 +317,8 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * `PATH_NOT_FOLLOWED` of all codebases together fall from 3,397 to 1,895. The record says what was read of them by hand, and which are wrong.
  *
  * Since 1 January 2027 a member reads an object that it makes with what it gives that object, and what one record of
- * custom metadata gives an object stays together (decision record 0261). That takes 116 references away, most of them
- * fields that record 0259 read on the object of another use, and gives 175, each read beside its code: 70 more with the
+ * custom metadata gives an object stays together (decision record 0261). That takes 131 references away, most of them
+ * fields that record 0259 read on the object of another use, and gives 178, each read beside its code: 58 more with the
  * `via` `text` in NPSP and one more with `credential` in Apex Recipes, 8 fewer with `text` in EDA, 3 in PMM and one in
  * Nebula Logger. The `PATH_NOT_FOLLOWED` of NPSP fall from 1,352 to 1,347 and its guessed relationships from 330 to 326,
  * and the `PATH_NOT_FOLLOWED` of PMM rise from 37 to 44, as the record says.
@@ -453,7 +453,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       template: 2,
       // 23 are an Aura application or a Lightning component that a page starts with Lightning Out (decision record
       // 0209).
-      text: 11_271,
+      text: 11_259,
       token: 6368,
       type: 26_265,
       value: 318,
