@@ -22,10 +22,12 @@ export type {
   SourceInput,
   SourceLink,
   SourceStatus,
+  StoreMigration,
   StoreStatus,
   UnfinishedSnapshot,
   Workspace,
   WorkspaceLocator,
+  WorkspaceOptions,
   WorkspaceStatus,
 } from './workspace.ts';
 export type { GitSource, OrgSource, SandboxSource, SourceDeclaration } from '../core/config/config.ts';

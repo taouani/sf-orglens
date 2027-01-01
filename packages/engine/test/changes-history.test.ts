@@ -17,7 +17,7 @@ import { openStore } from '../src/store/open.ts';
 import { ensureSource, insertSnapshot } from '../src/store/snapshots.ts';
 import { loadAnswerKey } from './helpers/answer-key.ts';
 import { readHistory, writeHistory } from './helpers/fixture-history.ts';
-import { DRIVERS, tempDirs } from './helpers/store.ts';
+import { codeOf, DRIVERS, tempDirs } from './helpers/store.ts';
 
 const temp = tempDirs();
 const key = loadAnswerKey();
@@ -303,7 +303,7 @@ describe('what refers to the changes of the history of the fixture project', () 
     if (driver === undefined) throw new Error('no driver');
     openStore({ path, driver, migrations: MIGRATIONS.slice(0, 16) }).close();
     const other = await openWorkspace({ root, env: {} });
-    expect((await other.status()).store.state).toBe('outdated');
+    expect(codeOf(() => openStore({ path, driver, readOnly: true, asItIs: true }))).toBe('STORE_OUTDATED');
     const changes = (): Promise<unknown> =>
       other.impactOfChanges('project', { base: 'main', head: 'add', in: 'deployed' });
     expect(await failure(changes)).toMatchObject({ code: 'SNAPSHOT_NOT_FOUND', details: { source: 'deployed' } });

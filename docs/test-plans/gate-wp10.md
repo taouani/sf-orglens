@@ -114,9 +114,9 @@ Use a workspace of yours that holds a snapshot of an org. Neither command needs 
 the workspace has more than one source, add `--source <name>` to each command. Please keep what the commands print out
 of issues and pull requests: it names components of the org. Tell me what differs in our thread.
 
-Run `orglens analyse <source>` once before the steps. It needs no connection. A database that an older build wrote is
-brought up to this build by it: until then both commands end with the error `STORE_OUTDATED`. It also analyses the
-latest snapshot again, so that a list holds what this build makes of the files.
+Run `orglens analyse <source>` once before the steps. It needs no connection. It analyses the latest snapshot again,
+so that a list holds what this build makes of the files. A database that an older build wrote is brought up to this
+build by the first command that opens it, which says so in one line.
 
 | #   | Do                                                                                                                                                                                                  | Expect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

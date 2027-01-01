@@ -37,6 +37,8 @@ import {
   type SourceDeclaration,
   type SourceInput,
   type SourceStatus,
+  type StoreMigration,
+  type Workspace,
   type WorkspaceLocator,
   VERDICTS,
 } from '@sf-orglens/engine';
@@ -58,6 +60,21 @@ const locator = (context: Context): WorkspaceLocator => ({
   cwd: context.io.cwd,
   env: context.io.env,
 });
+
+/** The line that says that a command brought the database of an older version of OrgLens up to date. */
+const migratedLine = ({ from, to }: StoreMigration): string =>
+  `The workspace database was written by an older version of OrgLens. It was brought up to date: schema version ${String(from)} to ${String(to)}.`;
+
+/**
+ * Opens the workspace of a command. Where the command brings the database of an older version of OrgLens up to date,
+ * it says so where the progress of a command is said, before its answer.
+ */
+const workspaceOf = (context: Context): Promise<Workspace> =>
+  openWorkspace(locator(context), {
+    onStoreMigrated: (migration) => {
+      context.progress(migratedLine(migration));
+    },
+  });
 
 export async function init(
   context: Context,
@@ -83,12 +100,20 @@ export async function init(
       ],
     };
   }
+  // A database that an older version of OrgLens wrote is brought up to date, which changes it.
+  const migrated = result.migrated === null ? [] : [migratedLine(result.migrated)];
   if (created.length === 0) {
-    return { data: result, lines: [`The workspace in ${result.root} is complete. Nothing was changed.`] };
+    return {
+      data: result,
+      lines:
+        migrated.length === 0
+          ? [`The workspace in ${result.root} is complete. Nothing was changed.`]
+          : [`The workspace in ${result.root} is complete.`, ...migrated, 'Nothing else was changed.'],
+    };
   }
   return {
     data: result,
-    lines: [`Completed the workspace in ${result.root}. orglens.toml was not changed.`, ...created],
+    lines: [`Completed the workspace in ${result.root}. orglens.toml was not changed.`, ...created, ...migrated],
   };
 }
 
@@ -169,13 +194,13 @@ const NO_SOURCES = 'No sources are declared. Declare one with "orglens source ad
 
 export async function sourceAdd(context: Context, name: string, options: SourceAddOptions): Promise<Outcome> {
   const input = sourceInput(name, options);
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const source = await workspace.sources.add(input);
   return { data: { source }, lines: [`Added the source "${source.name}" (${source.kind}) to orglens.toml.`] };
 }
 
 export async function sourceList(context: Context): Promise<Outcome> {
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const sources = await workspace.sources.list();
   return {
     data: { sources },
@@ -190,7 +215,7 @@ export async function sourceList(context: Context): Promise<Outcome> {
 }
 
 export async function sourceRemove(context: Context, name: string): Promise<Outcome> {
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const result = await workspace.sources.remove(name);
   return {
     data: result,
@@ -199,7 +224,7 @@ export async function sourceRemove(context: Context, name: string): Promise<Outc
 }
 
 export async function sourceLink(context: Context, name: string, login: string): Promise<Outcome> {
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const link = await workspace.sources.link(name, login);
   const lines = [`The source "${link.source}" now uses the Salesforce CLI login "${link.login}" on this machine.`];
   if (link.declaredOrgId === null && link.orgId !== null) {
@@ -218,7 +243,7 @@ const LOGIN_VIA: Readonly<Record<'jwt-env' | 'linked' | 'org-id', string>> = {
 };
 
 export async function sourceCheck(context: Context, name: string): Promise<Outcome> {
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const check = await workspace.sources.check(name);
   if (check.kind === 'git') {
     const lines = [
@@ -297,7 +322,7 @@ function unfinished(source: SourceStatus): string[] {
 }
 
 export async function status(context: Context): Promise<Outcome> {
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const report = await workspace.status();
   const { store } = report;
   const database =
@@ -322,8 +347,9 @@ export async function status(context: Context): Promise<Outcome> {
             report.sources.map((source) => [
               source.name,
               source.kind,
-              String(source.snapshots),
-              latest(source),
+              // Where the database could not be read, nothing is known of the snapshots: no count, and not "none".
+              source.snapshots === null ? 'not read' : String(source.snapshots),
+              source.snapshots === null ? '' : latest(source),
               analysed(source),
             ]),
           )),
@@ -354,7 +380,7 @@ function listedAnalysis(snapshot: ListedSnapshot): string {
 }
 
 export async function snapshotsList(context: Context, source: string | undefined): Promise<Outcome> {
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const list = await workspace.snapshots.list({ source });
   const { snapshots } = list;
   if (snapshots.length === 0) {
@@ -516,7 +542,7 @@ export async function snapshotsDelete(
   options: SnapshotsDeleteOptions,
 ): Promise<Outcome> {
   const query = removalQuery(values, options);
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const removal = await workspace.snapshots.delete({
     ...query,
     dryRun: options.yes !== true,
@@ -564,7 +590,7 @@ export async function snapshotsDelete(
 }
 
 export async function snapshotsCompact(context: Context): Promise<Outcome> {
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const database = await workspace.snapshots.compact({ onProgress: removalProgress(context.progress) });
   return {
     data: database,
@@ -1404,7 +1430,7 @@ export async function snapshot(
       `Such as: orglens snapshot ${source} --ref main`,
     );
   }
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const report = await workspace
     .snapshot(source, {
       restart: options.restart,
@@ -1452,7 +1478,7 @@ export async function analyse(
   options: { snapshot?: string | undefined },
 ): Promise<Outcome> {
   const id = snapshotNumber(options.snapshot);
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const report = await workspace.analyse(source, { snapshot: id });
   return {
     data: report,
@@ -1470,7 +1496,7 @@ export async function coverage(
   options: { snapshot?: string | undefined },
 ): Promise<Outcome> {
   const id = snapshotNumber(options.snapshot);
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const report = await workspace.coverage(source, { snapshot: id });
   const { finishedAt, startedAt } = report.snapshot;
   return {
@@ -2877,7 +2903,7 @@ async function impactOfChanges(context: Context, options: ImpactCommandOptions):
   // The file of --markdown is checked before any snapshot is taken.
   const file = options.markdown;
   const markdown = file === undefined ? undefined : { file, target: markdownTarget(context, file) };
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const source = onlyGitSource(options.source, await workspace.sources.list());
   const report = await workspace.impactOfChanges(source, {
     base,
@@ -2966,7 +2992,7 @@ export async function impact(
       'Leave out --outgoing or --change.',
     );
   }
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const source = onlySource(options.source, await workspace.sources.list());
   const report = await workspace.impact(source, component, {
     snapshot: snapshotId,
@@ -3265,7 +3291,7 @@ function afterFirst(lines: readonly string[], more: readonly string[]): string[]
 /** Answers who is given access to a component, and for an object or a field the code that reads or writes it. */
 export async function access(context: Context, component: string, options: AccessCommandOptions): Promise<Outcome> {
   const snapshotId = snapshotNumber(options.snapshot);
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const source = onlySource(options.source, await workspace.sources.list());
   const report = await workspace.access(source, component, { snapshot: snapshotId });
   return {
@@ -3285,7 +3311,7 @@ export interface ShowCommandOptions {
 /** Shows what is inside a component of a snapshot (decision record 0243). */
 export async function show(context: Context, component: string, options: ShowCommandOptions): Promise<Outcome> {
   const snapshotId = snapshotNumber(options.snapshot);
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const source = onlySource(options.source, await workspace.sources.list());
   const report = await workspace.show(source, component, { snapshot: snapshotId, only: options.only });
   return {
@@ -3309,7 +3335,7 @@ export async function list(context: Context, type: string, options: ListCommandO
   if (options.match === '') {
     throw new UsageError('--match takes a text that the names hold, and the text is empty.');
   }
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const source = onlySource(options.source, await workspace.sources.list());
   const report = await workspace.list(source, type, { snapshot: snapshotId, match: options.match });
   return {
@@ -3850,7 +3876,7 @@ export async function compare(
   second: string | undefined,
   options: CompareCommandOptions = {},
 ): Promise<Outcome> {
-  const workspace = await openWorkspace(locator(context));
+  const workspace = await workspaceOf(context);
   const named = compareSide(first);
   const sides =
     second === undefined

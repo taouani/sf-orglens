@@ -279,13 +279,15 @@ async function examine(locator: WorkspaceLocator): Promise<DoctorReport> {
         summary: `The configuration is valid and declares ${String(count)} ${count === 1 ? 'source' : 'sources'}.`,
         details: { sources: config.config.sources.map((source) => source.name), driver: config.config.store.driver },
       });
-      const { store } = await inspectStore(paths, config.config);
+      // `doctor` changes nothing, so a database of an older version stays as it is.
+      const { store } = await inspectStore(paths, config.config, { asItIs: true });
       const status =
         store.state === 'ready' ? 'ok' : ['missing', 'outdated', 'busy'].includes(store.state) ? 'warning' : 'failed';
       const summaries: Readonly<Record<string, string>> = {
         ready: `The database is at schema version ${String(store.schemaVersion)}.`,
         missing: 'The database does not exist yet. Create it with: orglens init',
-        outdated: 'The database was written by an older version of OrgLens. The next command that writes migrates it.',
+        outdated:
+          'The database was written by an older version of OrgLens. The next command that reads or writes the workspace brings it up to date.',
       };
       checks.push({
         id: 'store',

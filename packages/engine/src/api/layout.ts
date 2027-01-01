@@ -19,7 +19,7 @@
  * There is no retrieve cache: what an org handed out is in the database
  * as soon as a chunk of the retrieve is done.
  */
-import { statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { LOCAL_CONFIG_FILE, SHARED_CONFIG_FILE } from '../core/config/config.ts';
 
@@ -64,6 +64,18 @@ export function workspacePaths(root: string): WorkspacePaths {
     snapshotLockFile: (source) => at(`${DATA_DIR}/snapshot-${source}.lock`),
     temporaryDir: (source) => at(`${TEMPORARY_DIR}/snapshot-${source}`),
   };
+}
+
+/** The lock files of snapshots that the data folder of a workspace holds, each with the name of its source. */
+export function snapshotLockFiles(paths: WorkspacePaths): { readonly source: string; readonly file: string }[] {
+  // A workspace that has no data folder yet holds no lock.
+  if (statSync(paths.dataDir, { throwIfNoEntry: false })?.isDirectory() !== true) return [];
+  return readdirSync(paths.dataDir)
+    .sort()
+    .flatMap((name) => {
+      const source = /^snapshot-(.+)\.lock$/.exec(name)?.[1];
+      return source === undefined ? [] : [{ source, file: paths.snapshotLockFile(source) }];
+    });
 }
 
 /** True if the path is a file. A folder of that name is not one. */

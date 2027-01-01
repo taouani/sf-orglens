@@ -11,6 +11,7 @@
 - Changes: [0040](0040-components-and-references-in-the-database.md), point 9: a delete removes the versions no snapshot
   holds too
 - Changes: [0135](0135-a-command-lists-the-snapshots.md), in one point: the group `snapshots` has three commands
+- Changed by: [0262](0262-a-command-that-reads-brings-an-older-database-up-to-date.md), in one point: `snapshots delete` without `--yes` brings a database of an older schema up to date
 
 ## Context
 

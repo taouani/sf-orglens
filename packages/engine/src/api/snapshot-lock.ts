@@ -61,6 +61,38 @@ function isAlive(pid: number): boolean {
   }
 }
 
+/**
+ * Refuses to bring the database up to date while a process other than this one, which is alive, holds one of these
+ * locks (decision record 0262). Such a process takes a snapshot of an org or deletes snapshots, keeps the database
+ * open for as long as that takes, and can be of the older version of OrgLens that wrote the database: it would go on
+ * writing into a database of another form. No lock is taken here.
+ */
+export function refuseMigrationWhileHeld(
+  locks: readonly { readonly source: string; readonly file: string }[],
+  system: SnapshotLockSystem = SYSTEM,
+): void {
+  for (const { source, file } of locks) {
+    let holder: string;
+    try {
+      holder = whileBusyOnWindows(() => system.read(file), system).trim();
+    } catch (error) {
+      // The lock was given back in between.
+      if (systemCode(error) === 'ENOENT') continue;
+      throw error;
+    }
+    if (/^[1-9][0-9]*$/.test(holder) && Number(holder) !== process.pid && isAlive(Number(holder))) {
+      throw new EngineError(
+        'SNAPSHOT_RUNNING',
+        `Another process is taking a snapshot of the source "${source}", or is deleting snapshots, so the workspace database, which an older version of OrgLens wrote, cannot be brought up to date now.`,
+        {
+          hint: `Wait for it to end. If no other OrgLens command is running, delete ${file}.`,
+          details: { source },
+        },
+      );
+    }
+  }
+}
+
 /** What the lock tells its caller, which writes it to the log of the workspace. */
 export interface SnapshotLockOptions {
   /**

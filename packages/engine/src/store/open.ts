@@ -12,9 +12,12 @@
  * 3. Only then switch to write-ahead logging and run the migrations.
  *
  * Opening a database that is already current changes nothing in it. A
- * read-only open never changes the database, and refuses one that still
- * needs a migration. SQLite itself may create the `-wal` and `-shm` files
- * next to a database, also for a connection that only reads.
+ * read-only open of a database that still needs a migration migrates it
+ * first, through a connection of its own that writes, and reads only then
+ * (decision record 0262). It refuses such a database only where the file
+ * cannot be written, or where it was asked to leave the database as it is.
+ * SQLite itself may create the `-wal` and `-shm` files next to a database,
+ * also for a connection that only reads.
  *
  * Whatever a connection throws leaves the store as an `EngineError` with a
  * `STORE_` code.
@@ -50,6 +53,17 @@ export interface OpenStoreOptions {
   /** Default: the SQLite binding built into Node.js. */
   readonly driver?: SqlDriver;
   readonly readOnly?: boolean;
+  /**
+   * For a read-only open: leaves a database that an older version of OrgLens wrote as it is, and refuses it with
+   * `STORE_OUTDATED`. Without it such a database is migrated before it is read.
+   */
+  readonly asItIs?: boolean;
+  /**
+   * Called before this open migrates a database that an older version of OrgLens wrote, with the schema version it
+   * found and the one of this build. What it throws ends the open, and the database stays as it was. It is not called
+   * for a database that is created.
+   */
+  readonly beforeMigration?: ((versions: { readonly from: number; readonly to: number }) => void) | undefined;
   /** How long to wait for a lock held by another process, in milliseconds. Default 5 seconds. */
   readonly busyTimeoutMs?: number;
   /** For tests. Default: the migrations of this build. */
@@ -105,6 +119,7 @@ function foreign(path: string, cause?: unknown): EngineError {
 }
 
 const CANNOT_WRITE = 'The workspace database, or the folder it is in, cannot be written.';
+const OLDER = 'The workspace database was written by an older version of OrgLens';
 const WRITE_HINT =
   'Check that you may write to the folder of the database and to the files in it. SQLite creates files next to the database, also when it only reads.';
 
@@ -219,15 +234,53 @@ function openOnce(options: OpenStoreOptions, busyTimeoutMs: number): Store {
       }
       if (size > 0) {
         const look = connect(true);
-        identify(look);
+        const found = identify(look);
         look.close();
+        // A database that is created has no older form, and nothing else can be using it.
+        if (found.version > 0 && found.version < migrations.length) {
+          options.beforeMigration?.({ from: found.version, to: migrations.length });
+        }
       }
     }
   }
 
-  const database = connect(readOnly);
+  let database = connect(readOnly);
   let migrated: { from: number; to: number };
-  const state = identify(database);
+  let state = identify(database);
+  if (readOnly && !(state.empty && state.version === 0) && state.version < migrations.length) {
+    // The database is brought up to date before it is read. The connection that reads is closed meanwhile: it would
+    // hold the log of the other one in use.
+    database.close();
+    const found = state.version;
+    const outdated = (message: string, hint: string, reason?: string, cause?: unknown): EngineError =>
+      new EngineError('STORE_OUTDATED', message, {
+        hint,
+        details: { path, found, current: migrations.length, ...(reason === undefined ? {} : { reason }) },
+        cause,
+      });
+    if (options.asItIs === true) {
+      throw outdated(`${OLDER}.`, 'The next command that reads or writes the workspace brings it up to date.');
+    }
+    const cannotUpdate = `${OLDER}, and it cannot be brought up to date: the database, or the folder it is in, cannot be written.`;
+    let written: Store;
+    try {
+      written = openOnce({ ...options, readOnly: false }, busyTimeoutMs);
+    } catch (cause) {
+      // Why a command that only reads has to write is said with the refusal.
+      if (cause instanceof EngineError && cause.code === 'STORE_FAILED' && cause.message === CANNOT_WRITE) {
+        const reason = cause.details?.['reason'];
+        throw outdated(cannotUpdate, WRITE_HINT, typeof reason === 'string' ? reason : undefined, cause);
+      }
+      throw cause;
+    }
+    // Where another process migrated in between, this open applied nothing.
+    migrated = written.migrated;
+    written.close();
+    database = connect(true);
+    state = identify(database);
+  } else {
+    migrated = { from: state.version, to: state.version };
+  }
   try {
     if (readOnly) {
       if (state.empty && state.version === 0) {
@@ -236,13 +289,6 @@ function openOnce(options: OpenStoreOptions, busyTimeoutMs: number): Store {
           details: { path },
         });
       }
-      if (state.version < migrations.length) {
-        throw new EngineError('STORE_OUTDATED', 'The workspace database was written by an older version of OrgLens.', {
-          hint: 'Run a command that writes to the workspace, such as "orglens analyse" or "orglens snapshot", to update it.',
-          details: { path, found: state.version, current: migrations.length },
-        });
-      }
-      migrated = { from: state.version, to: state.version };
     } else {
       const mode = database.prepare('PRAGMA journal_mode = WAL').get()?.['journal_mode'];
       if (mode !== 'wal') {

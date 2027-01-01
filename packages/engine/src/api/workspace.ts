@@ -27,7 +27,7 @@ import { orgMismatch } from '../sources/org.ts';
 import { loadBetterSqlite3Driver } from '../store/better-sqlite3.ts';
 import type { SqlDriver } from '../store/driver.ts';
 import { nodeSqliteDriver } from '../store/node-sqlite.ts';
-import { openStore } from '../store/open.ts';
+import { openStore, type Store } from '../store/open.ts';
 import { analyseStored, isAnalysisFailure } from './analysis.ts';
 import { whileBusyOnWindows, writeFileAtomically } from './atomic-write.ts';
 import { boundary } from './boundary.ts';
@@ -51,7 +51,7 @@ import {
   type SnapshotRemoval,
   type SnapshotRemovalQuery,
 } from './removal.ts';
-import { holdLock, type SnapshotLockOptions } from './snapshot-lock.ts';
+import { holdLock, refuseMigrationWhileHeld, type SnapshotLockOptions } from './snapshot-lock.ts';
 import type { ChangesQuery, ChangesReport } from './changes.ts';
 import type { ImpactQuery, ImpactReport } from './impact.ts';
 import { definitionsWanted, type DefinitionsWanted } from './org-definitions.ts';
@@ -70,6 +70,7 @@ import {
   IGNORE_FILE,
   isFile,
   searchWorkspaceRoot,
+  snapshotLockFiles,
   WORKSPACE_VARIABLE,
   workspacePaths,
   type WorkspacePaths,
@@ -85,6 +86,21 @@ export interface WorkspaceLocator {
   readonly cwd?: string | undefined;
   /** The environment. Default: the environment of the process. */
   readonly env?: Environment | undefined;
+}
+
+/** The schema versions of the workspace database before and after a command brought it up to date. */
+export interface StoreMigration {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** What a client asks of a workspace it opens. */
+export interface WorkspaceOptions {
+  /**
+   * Called once a command has brought a database that an older version of OrgLens wrote up to date, before the
+   * command answers. Every command does so that opens such a database (decision record 0262).
+   */
+  readonly onStoreMigrated?: ((migration: StoreMigration) => void) | undefined;
 }
 
 /** A source to declare. What is left out is not written to the file. */
@@ -115,14 +131,15 @@ export type SourceInput =
       readonly tracks?: string | undefined;
     };
 
-/** What is known about the workspace database without changing it. */
+/** What is known about the workspace database. */
 export interface StoreStatus {
   /** The database file, relative to the workspace. */
   readonly file: string;
   /**
    * - `ready`: the database can be used as it is.
    * - `missing`: it does not exist yet. `orglens init` or the first snapshot creates it.
-   * - `outdated`: an older version of OrgLens wrote it. The next command that writes migrates it.
+   * - `outdated`: an older version of OrgLens wrote it, and it was not brought up to date: `doctor` never changes it,
+   *   and `status` could not, as `problem` says. The next command that can brings it up to date.
    * - `newer`: a newer version of OrgLens wrote it. This version must not touch it.
    * - `foreign`: the file is not an OrgLens database.
    * - `busy`: another process holds it and it could not be read in time.
@@ -156,8 +173,12 @@ export interface UnfinishedSnapshot {
 }
 
 export type SourceStatus = SourceDeclaration & {
-  /** How many finished snapshots of this source the database holds: complete ones and partial ones. */
-  readonly snapshots: number;
+  /**
+   * How many finished snapshots of this source the database holds: complete ones and partial ones. `null` where the
+   * database could not be read, as the `state` of the store says: then nothing is known of the snapshots, and
+   * `latestSnapshot` and `unfinishedSnapshot` are `null` too.
+   */
+  readonly snapshots: number | null;
   /** The latest finished snapshot. This is the one `coverage` shows. */
   readonly latestSnapshot: SnapshotSummary | null;
   /**
@@ -254,7 +275,6 @@ export interface Workspace {
   /**
    * Analyses the latest snapshot of a source again, or the snapshot with the given id, from the files it holds.
    * The source is not read. The analysis the snapshot had is replaced, and nothing else of the snapshot changes.
-   * A database that an older version of OrgLens wrote is migrated first.
    */
   analyse(source: string, options?: { readonly snapshot?: number | undefined }): Promise<CoverageReport>;
   /**
@@ -356,6 +376,11 @@ export interface InitResult {
   readonly created: readonly string[];
   /** True if `orglens.toml` was already there. It is never overwritten. */
   readonly existing: boolean;
+  /**
+   * The schema versions of the database before and after, where an older version of OrgLens wrote it and this call
+   * brought it up to date. `null` where it did not.
+   */
+  readonly migrated: StoreMigration | null;
 }
 
 function invalidConfig(diagnostics: readonly ConfigDiagnostic[]): EngineError {
@@ -441,6 +466,39 @@ function workspaceLogger(paths: WorkspacePaths): Logger {
   }
 }
 
+/**
+ * Opens the database of a workspace for a command. A database that an older version of OrgLens wrote is brought up
+ * to date first, also for a command that only reads, unless `asItIs` is set (decision record 0262). That is refused
+ * while another process takes a snapshot of an org or deletes snapshots. It is written to the log of the workspace
+ * and told to `onMigrated`.
+ */
+function openDatabase(
+  paths: WorkspacePaths,
+  driver: SqlDriver,
+  options: {
+    readonly readOnly?: boolean | undefined;
+    readonly asItIs?: boolean | undefined;
+    readonly onMigrated?: ((migration: StoreMigration) => void) | undefined;
+  } = {},
+): Store {
+  const store = openStore({
+    path: paths.databaseFile,
+    driver,
+    readOnly: options.readOnly ?? false,
+    asItIs: options.asItIs ?? false,
+    beforeMigration: () => {
+      refuseMigrationWhileHeld(snapshotLockFiles(paths));
+    },
+  });
+  const { from, to } = store.migrated;
+  // A database that was created has no older form.
+  if (from > 0 && from < to) {
+    workspaceLogger(paths).info('store.migrated', { from, to });
+    options.onMigrated?.({ from, to });
+  }
+  return store;
+}
+
 /** Creates the data folder if it is missing, and first of all the file that keeps it out of Git. */
 function ensureDataDir(paths: WorkspacePaths): boolean {
   mkdirSync(paths.dataDir, { recursive: true });
@@ -455,6 +513,8 @@ const STORE_STATES: Readonly<Record<string, StoreStatus['state']>> = {
   STORE_NEWER: 'newer',
   STORE_FOREIGN: 'foreign',
   STORE_BUSY: 'busy',
+  // The refusal to bring a database up to date while a snapshot of an org is taken.
+  SNAPSHOT_RUNNING: 'outdated',
 };
 
 /** What `status` shows of the snapshots of one source. */
@@ -464,20 +524,24 @@ interface SourceSnapshots {
   readonly unfinished: UnfinishedSnapshot | null;
 }
 
-/** Looks at the database without changing it, and reads what `status` shows from it. */
+/**
+ * Looks at the database, and reads what `status` shows from it. A database that an older version of OrgLens wrote is
+ * brought up to date first, as for every command that reads, unless `asItIs` is set: then nothing is changed, and
+ * its state is `outdated`. `snapshots` is `null` where the database could not be read.
+ */
 export async function inspectStore(
   paths: WorkspacePaths,
   config: WorkspaceConfig,
-): Promise<{ store: StoreStatus; snapshots: ReadonlyMap<string, SourceSnapshots> }> {
+  options: {
+    readonly asItIs?: boolean | undefined;
+    readonly onMigrated?: ((migration: StoreMigration) => void) | undefined;
+  } = {},
+): Promise<{ store: StoreStatus; snapshots: ReadonlyMap<string, SourceSnapshots> | null }> {
   const base = { file: DATABASE_FILE, driver: config.store.driver };
   const snapshots = new Map<string, SourceSnapshots>();
   const sizeBytes = existsSync(paths.databaseFile) ? statSync(paths.databaseFile).size : null;
   try {
-    const store = openStore({
-      path: paths.databaseFile,
-      driver: await resolveDriver(config.store.driver),
-      readOnly: true,
-    });
+    const store = openDatabase(paths, await resolveDriver(config.store.driver), { ...options, readOnly: true });
     try {
       // A snapshot that has not ended, or that was given up, is not the latest one: it holds a part at most.
       const rows = store.all(
@@ -530,7 +594,11 @@ export async function inspectStore(
   } catch (error) {
     if (!isEngineError(error)) throw error;
     const state = STORE_STATES[error.code] ?? 'unusable';
-    return { store: { ...base, state, schemaVersion: null, sizeBytes, problem: error.message }, snapshots };
+    return {
+      store: { ...base, state, schemaVersion: null, sizeBytes, problem: error.message },
+      // A database that does not exist holds no snapshot. Of any other that could not be read, nothing is known.
+      snapshots: state === 'missing' ? snapshots : null,
+    };
   }
 }
 
@@ -563,8 +631,9 @@ function declaration(input: SourceInput): SourceDeclaration {
  * Opens the workspace a folder belongs to. The configuration is read and
  * checked. The database is not opened until something needs it.
  */
-export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace> {
+export function openWorkspace(locator: WorkspaceLocator = {}, options: WorkspaceOptions = {}): Promise<Workspace> {
   return boundary(() => {
+    const onMigrated = options.onStoreMigrated;
     const env = locator.env ?? process.env;
     const paths = locateWorkspace(locator);
     if (paths === null) {
@@ -647,7 +716,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
     });
 
     /** What a change of the whole database takes the locks of: every org and sandbox. */
-    const wholeDatabase = (store: ReturnType<typeof openStore>): Omit<RemovalOptions, 'declared'> => ({
+    const wholeDatabase = (store: Store): Omit<RemovalOptions, 'declared'> => ({
       declaredOrgs: config.sources.filter(({ kind }) => kind !== 'git').map(({ name }) => name),
       hold: (name) => holdLock(store, paths.snapshotLockFile(name), name, lockLog(name)),
       clean: (name) => {
@@ -682,9 +751,9 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
         );
       }
       const driver = await resolveDriver(config.store.driver);
-      const open = (): ReturnType<typeof openStore> => {
+      const open = (): Store => {
         ensureDataDir(paths);
-        return openStore({ path: paths.databaseFile, driver });
+        return openDatabase(paths, driver, { onMigrated });
       };
       try {
         // A Git source that holds what its latest snapshot holds takes none (decision record 0215). An org always
@@ -754,7 +823,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
               return { snapshots: [] };
             }
             const driver = await resolveDriver(config.store.driver);
-            const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+            const store = openDatabase(paths, driver, { readOnly: true, onMigrated });
             try {
               const list = snapshotList(store, names, source);
               // A source that is no longer declared is named by its snapshots, which the database keeps.
@@ -781,7 +850,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
             }
             const dryRun = query.dryRun === true;
             const driver = await resolveDriver(config.store.driver);
-            const store = openStore({ path: paths.databaseFile, driver, readOnly: dryRun });
+            const store = openDatabase(paths, driver, { readOnly: dryRun, onMigrated });
             try {
               if (
                 source !== undefined &&
@@ -809,7 +878,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           boundary(async () => {
             if (!existsSync(paths.databaseFile)) return { sizeBefore: 0, sizeAfter: 0 };
             const driver = await resolveDriver(config.store.driver);
-            const store = openStore({ path: paths.databaseFile, driver });
+            const store = openDatabase(paths, driver, { onMigrated });
             try {
               const size = compactOf(store, wholeDatabase(store), options.onProgress);
               workspaceLogger(paths).info('store.compacted', { ...size });
@@ -825,7 +894,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           const driver = await resolveDriver(config.store.driver);
           // A workspace without a database has no snapshot. That is said in the same words as for an empty one.
           if (!existsSync(paths.databaseFile)) throw noSnapshot(name, options.snapshot);
-          const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+          const store = openDatabase(paths, driver, { readOnly: true, onMigrated });
           try {
             return coverageOf(store, name, options.snapshot);
           } finally {
@@ -838,7 +907,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           const { finishedSnapshot } = await import('./impact.ts');
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(name, options.snapshot);
-          const store = openStore({ path: paths.databaseFile, driver });
+          const store = openDatabase(paths, driver, { onMigrated });
           try {
             const snapshot = finishedSnapshot(store, name, options.snapshot, 'analysed');
             try {
@@ -867,7 +936,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           const { impactOf } = await import('./impact.ts');
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(name, query.snapshot);
-          const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+          const store = openDatabase(paths, driver, { readOnly: true, onMigrated });
           try {
             return impactOf(store, name, component, query);
           } finally {
@@ -880,7 +949,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           const { accessOf } = await import('./access.ts');
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(name, query.snapshot);
-          const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+          const store = openDatabase(paths, driver, { readOnly: true, onMigrated });
           try {
             return accessOf(store, name, component, query);
           } finally {
@@ -893,7 +962,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           const { showOf } = await import('./show.ts');
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(name, query.snapshot);
-          const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+          const store = openDatabase(paths, driver, { readOnly: true, onMigrated });
           try {
             return await showOf(store, name, component, query);
           } finally {
@@ -906,7 +975,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           const { listOf } = await import('./list.ts');
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(name, query.snapshot);
-          const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+          const store = openDatabase(paths, driver, { readOnly: true, onMigrated });
           try {
             return listOf(store, name, type, query);
           } finally {
@@ -952,7 +1021,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
             declared(query.in);
             if (!existsSync(paths.databaseFile)) throw noSnapshot(query.in, undefined);
             // The command writes the database anyway, so it is opened to write, which brings an older one up to date.
-            const store = openStore({ path: paths.databaseFile, driver });
+            const store = openDatabase(paths, driver, { onMigrated });
             try {
               other = { source: query.in, snapshot: analysedSnapshot(store, query.in, undefined).snapshot.id };
             } finally {
@@ -991,7 +1060,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
               `The snapshot of the second commit, ${commits.head.slice(0, 10)}, failed, and snapshot #${String(base.snapshot.id)} of the first commit is the latest of "${name}" now.`,
             ),
           );
-          const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+          const store = openDatabase(paths, driver, { readOnly: true, onMigrated });
           try {
             return await changesOf(
               store,
@@ -1009,7 +1078,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
           const { compareOf } = await import('./compare.ts');
           const driver = await resolveDriver(config.store.driver);
           if (!existsSync(paths.databaseFile)) throw noSnapshot(first.source, first.snapshot);
-          const store = openStore({ path: paths.databaseFile, driver, readOnly: true });
+          const store = openDatabase(paths, driver, { readOnly: true, onMigrated });
           try {
             return await compareOf(store, first, second, query);
           } finally {
@@ -1018,7 +1087,7 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
         }),
       status: () =>
         boundary(async () => {
-          const { store, snapshots } = await inspectStore(paths, config);
+          const { store, snapshots } = await inspectStore(paths, config, { onMigrated });
           return {
             root: paths.root,
             name: config.name,
@@ -1028,9 +1097,9 @@ export function openWorkspace(locator: WorkspaceLocator = {}): Promise<Workspace
             store,
             sources: config.sources.map((source) => ({
               ...source,
-              snapshots: snapshots.get(source.name)?.count ?? 0,
-              latestSnapshot: snapshots.get(source.name)?.latest ?? null,
-              unfinishedSnapshot: snapshots.get(source.name)?.unfinished ?? null,
+              snapshots: snapshots === null ? null : (snapshots.get(source.name)?.count ?? 0),
+              latestSnapshot: snapshots?.get(source.name)?.latest ?? null,
+              unfinishedSnapshot: snapshots?.get(source.name)?.unfinished ?? null,
             })),
           };
         }),
@@ -1200,9 +1269,14 @@ async function createWorkspace(options: InitOptions): Promise<InitResult> {
   const config = loadConfig(paths, env);
   if (ensureDataDir(paths)) created.push(IGNORE_FILE);
   const hadDatabase = existsSync(paths.databaseFile);
-  openStore({ path: paths.databaseFile, driver: await resolveDriver(config.store.driver) }).close();
+  let migrated: StoreMigration | null = null;
+  openDatabase(paths, await resolveDriver(config.store.driver), {
+    onMigrated: (migration) => {
+      migrated = migration;
+    },
+  }).close();
   if (!hadDatabase) created.push(DATABASE_FILE);
 
   workspaceLogger(paths).info('workspace.init', { created, existing });
-  return { root: paths.root, created, existing };
+  return { root: paths.root, created, existing, migrated };
 }
