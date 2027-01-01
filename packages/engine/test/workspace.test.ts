@@ -138,9 +138,11 @@ describe.each(DRIVERS.map((driver) => [driver.name, driver] as const))('workspac
     openStore({ path: paths.databaseFile, driver, migrations: MIGRATIONS.slice(0, -1) }).close();
     return { dir, database: paths.databaseFile, older: MIGRATIONS.length - 1 };
   };
-  /** True while the database is as the older version left it. Looking changes nothing. */
+  /** True while the database is as the older version left it. Looking changes nothing, and leaves no file open. */
   const isOlder = (database: string): boolean =>
-    codeOf(() => openStore({ path: database, driver, readOnly: true, asItIs: true })) === 'STORE_OUTDATED';
+    codeOf(() => {
+      openStore({ path: database, driver, readOnly: true, asItIs: true }).close();
+    }) === 'STORE_OUTDATED';
   /** What the log of a workspace says of migrations. */
   const migrationsLogged = (dir: string): unknown[] =>
     logLines(dir)
