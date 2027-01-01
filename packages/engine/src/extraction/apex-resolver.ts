@@ -1409,6 +1409,15 @@ function mentions(expr: Expr | undefined, name: string): boolean {
   return found;
 }
 
+/** Whether code can change what an object holds, or which object a variable holds: a call, a `new` or an assignment. */
+function changesWhatIsHeld(body: Stmt | Expr | undefined): boolean {
+  let changes = false;
+  eachExpr(body, (expr) => {
+    if (expr.kind === 'call' || expr.kind === 'new' || expr.kind === 'assign') changes = true;
+  });
+  return changes;
+}
+
 /** The word that stands for an expression, if one does: the last name of `InvoiceConstants.EXTERNAL_ID`. */
 function anchor(expr: Expr | undefined): Name | undefined {
   if (expr === undefined) return undefined;
@@ -2588,6 +2597,8 @@ interface Local {
    * condition on the record it holds names, so that the fields of one record it holds go together (decision record 0171).
    */
   readonly subject?: number;
+  /** Where the code declares a variable that has such a number: the same place each time the member is read. */
+  readonly declaredAt?: Pos;
   /**
    * Where the variable is never assigned again and is declared with a field of a record that such a number names: it
    * holds that text of the record, and is `null` only where the record gives the field none (decision record 0255).
@@ -5166,7 +5177,7 @@ class Resolver implements ApexResolver {
             ...(init?.start === undefined ? {} : { start: init.start }),
           };
     const placed = {
-      ...(numbered ? { subject: this.subjects } : {}),
+      ...(numbered ? { subject: this.subjects, declaredAt: name.at } : {}),
       ...(depth > 0 ? { depth } : {}),
       ...(followed ? { followed } : {}),
       ...(followed && ofRecords !== undefined ? { ofRecords } : {}),
@@ -10773,13 +10784,17 @@ class Resolver implements ApexResolver {
         return { object: 'name' in one ? one.name.text : undefined, text };
       }),
     );
+    const sorted = pairs.map(pairOf).flatMap((pair) => {
+      const [object, field] = [nameIn(pair[0]), nameIn(pair[1])];
+      if (!('name' in object) || !('name' in field)) return [];
+      const isApart = isCrossed(pair, this.context.replay !== undefined);
+      return [{ object: object.name.text, field: field.name.text, isApart }];
+    });
     const mixed = this.mixed(
-      pairs.map(pairOf).flatMap((pair) => {
-        const [object, field] = [nameIn(pair[0]), nameIn(pair[1])];
-        if (!('name' in object) || !('name' in field) || !isCrossed(pair, this.context.replay !== undefined)) return [];
-        return [{ object: object.name.text, field: field.name.text }];
-      }),
+      sorted.filter((one) => one.isApart),
       (object, name) => this.isFieldOf(object, name),
+      false,
+      sorted.filter((one) => !one.isApart),
     );
     for (const [index, [first, second]] of all.entries()) {
       if (ofOthers.has(index)) continue;
@@ -10844,12 +10859,14 @@ class Resolver implements ApexResolver {
    * class that other code gives them, those that are left out, by folded name: where the snapshot knows the field on some
    * of several objects, it is of those. The names of the fields that it knows on none of them are told apart, since
    * nothing says which object they are of (decision record 0259), also of one object where `areSome`: there are
-   * more pairs than are followed.
+   * more pairs than are followed. An object that the same use holds together with the field (`beside`) is one of the
+   * objects it can be of, and stays (decision record 0261).
    */
   private mixed(
     crossed: readonly { readonly object: string; readonly field: string }[],
     isKnown: (object: string, field: string) => boolean,
     areSome = false,
+    beside: readonly { readonly object: string; readonly field: string }[] = [],
   ): { readonly pairs: ReadonlySet<string>; readonly names: readonly string[] } {
     const left = new Set<string>();
     const byField = new Map<string, { readonly text: string; readonly objects: Map<string, boolean> }>();
@@ -10858,10 +10875,16 @@ class Resolver implements ApexResolver {
       if (!one.objects.has(foldName(object))) one.objects.set(foldName(object), isKnown(object, field));
       byField.set(foldName(field), one);
     }
+    const held = new Map<string, Set<string>>();
+    for (const { object, field } of beside) {
+      if (!byField.has(foldName(field))) continue;
+      held.set(foldName(field), (held.get(foldName(field)) ?? new Set<string>()).add(foldName(object)));
+    }
     const names: string[] = [];
     for (const [name, { text, objects }] of byField) {
-      if (objects.size < 2 && !areSome) continue;
-      if (![...objects.values()].includes(true)) names.push(text);
+      const others = [...(held.get(name) ?? [])].filter((object) => !objects.has(object));
+      if (objects.size + others.length < 2 && !areSome) continue;
+      if (![...objects.values()].includes(true) && !others.some((object) => isKnown(object, text))) names.push(text);
       for (const [object, known] of objects) if (!known) left.add(`${object}.${name}`);
     }
     return { pairs: left, names };
@@ -12116,10 +12139,16 @@ class Resolver implements ApexResolver {
     // A text that stands for others can hold the field on an object of which no text here names it.
     const objects = new Set(parsed.flatMap((one) => one.objects.map((name) => foldName(name))));
     const areSome = objects.size > 1 && texts.some(({ text }) => isFolded(text));
+    const beside = parsed.flatMap(({ pairs }) =>
+      pairs.flatMap(({ object, name, pair, isApart }) =>
+        isApart || apart.has(chosenBy(pair)) ? [] : [{ object, field: name.text }],
+      ),
+    );
     const mixed = this.mixed(
       queries.flatMap((crossed) => crossed.map(({ object, name }) => ({ object, field: name.text }))),
       known,
       areSome,
+      beside,
     );
     if (mixed.names.length > 0) this.fieldsNotKnown(mixed.names, sink);
     return texts.map((one, index) => {
@@ -13517,7 +13546,7 @@ class Resolver implements ApexResolver {
       under(
         [text],
         conditionsOf(text)
-          .filter(({ record, asked, param }) => asked !== true && (record !== true || param > 0))
+          .filter(({ record, param }) => record !== true || param > 0)
           .map((condition) => ({
             ...condition,
             param: this.tieOf(method, `${condition.record === true ? 'r' : ''}${String(condition.param)}`),
@@ -13557,7 +13586,7 @@ class Resolver implements ApexResolver {
   private tiedList(method: MethodInfo, list: Texts): Texts {
     const items = (text: Text): Texts => {
       const ties = conditionsOf(text)
-        .filter(({ record, asked, param }) => asked !== true && record !== true && param >= 0)
+        .filter(({ record, param }) => record !== true && param >= 0)
         .map((one) => ({ ...one, param: this.tieOf(method, String(one.param)), record: true as const }));
       return under([text], ties);
     };
@@ -13572,6 +13601,24 @@ class Resolver implements ApexResolver {
     const tie = this.tieNumber(method.name === '<init>' && param === '' ? 'new' : `${method.key} ${param}`);
     this.tying?.add(tie);
     return tie;
+  }
+
+  /**
+   * The condition that a variable of the code that is read holds one of some records, as a tie of the object that the
+   * code makes and gives texts of the record: by the place where the variable is declared, which is the same each time
+   * the code is read, so that what two readings give objects of one class is told apart by the record alone. None
+   * where the variable is none that the code declares.
+   */
+  private tieOfRecord(one: Condition): readonly Condition[] {
+    for (let scope: Scope | undefined = this.context.scope; scope !== undefined; scope = scope.parent) {
+      for (const local of scope.vars.values()) {
+        if (local.subject !== one.param || local.declaredAt === undefined) continue;
+        const tie = this.tieNumber(`record ${this.context.unit.file} ${placeKey(local.declaredAt)}`);
+        this.tying?.add(tie);
+        return [{ ...one, param: tie }];
+      }
+    }
+    return [];
   }
 
   /** The numbers of the ties that are made while a call says what it gives an object that the member follows. */
@@ -13641,7 +13688,7 @@ class Resolver implements ApexResolver {
     const ctx = this.context;
     for (const local of ctx.followed?.values() ?? []) {
       const other = local.inObject;
-      if (other === undefined || other.variable !== held.id || other.of === object?.of) continue;
+      if (other?.variable !== held.id || other.of === object?.of) continue;
       if (object?.made !== undefined && other.made !== object.made) continue;
       this.letGo(local);
     }
@@ -13669,13 +13716,7 @@ class Resolver implements ApexResolver {
   private letsGo(bodies: readonly (Stmt | Expr | undefined)[]): void {
     const followed = [...(this.context.followed?.values() ?? [])];
     if (followed.length === 0) return;
-    let changes = false;
-    for (const body of bodies) {
-      eachExpr(body, (expr) => {
-        changes ||= expr.kind === 'call' || expr.kind === 'new' || expr.kind === 'assign';
-      });
-    }
-    if (changes) for (const local of followed) this.letGo(local);
+    if (bodies.some(changesWhatIsHeld)) for (const local of followed) this.letGo(local);
   }
 
   /** The object that a variable of a class holds since the member gave it one, where it follows that. */
@@ -14191,8 +14232,8 @@ class Resolver implements ApexResolver {
       const local = isOwn ? [...(own?.keys() ?? [])].find((one) => one.ofClass === held) : undefined;
       if (local === undefined && puts === undefined && (isOwn || !follows)) continue;
       const before = local === undefined ? undefined : texts.get(local);
-      // Whether a method that can run leaves the variable of the object as it is.
-      let stays = false;
+      // Whether each method that can run leaves the variable of the object as it is.
+      const stays: boolean[] = [];
       const outer = this.tying;
       const ties = new Set<number>();
       this.tying = ties;
@@ -14202,7 +14243,7 @@ class Resolver implements ApexResolver {
         const worked = one.builtin === true ? undefined : this.work(one.key);
         const left = this.looping.has(one.key) ? undefined : worked;
         const ends = left?.leaves.get(held.id);
-        stays ||= ends === undefined || ends.some((text) => isAsBefore(text, held.id));
+        stays.push(ends === undefined || ends.some((text) => isAsBefore(text, held.id)));
         if (left !== undefined && ends === undefined) return local === undefined ? NOTHING : before;
         // A method that leaves an object what the variable holds gives it nothing.
         const leaves =
@@ -14244,7 +14285,7 @@ class Resolver implements ApexResolver {
           // What the call ties together of the object is told from the same of another object, as where the variable
           // is read from what the class holds (`objectHolds`).
           const ofObject = made === undefined ? undefined : tiesThrough(made, ties, through, handed);
-          const now = stays ? this.heldNow(through, held) : NOTHING;
+          const now = stays.includes(true) ? this.heldNow(through, held) : NOTHING;
           const both = ofObject === undefined || now === undefined ? undefined : eitherText([now, ofObject]);
           this.holdsNow(through, held, both);
         }
@@ -14260,7 +14301,17 @@ class Resolver implements ApexResolver {
     const given = isOwn || texts === undefined ? texts : this.handedTo(through, textsWithin(texts, through));
     if (isOwn) return asLists(under(given ?? NOT_KNOWN, [by]));
     const place = this.tieNumber('made');
-    return asLists(under(given ?? NOT_KNOWN, [by, made === undefined ? madeAnywhere(place) : madeAt(place, made)]));
+    const here = [by, made === undefined ? madeAnywhere(place) : madeAt(place, made)];
+    // An object that the member makes is given what it holds here by the run that makes it: what that gives two
+    // variables of the object under the condition that a variable of its own holds a record goes together as that
+    // record holds it (decision record 0261).
+    if (made === undefined || through.by !== this.context.from) return asLists(under(given ?? NOT_KNOWN, here));
+    return asLists(
+      (given ?? NOT_KNOWN).flatMap((text) => {
+        const records = conditionsOf(text).filter((one) => one.record === true && one.param > 0);
+        return under([text], [...here, ...records.flatMap((one) => this.tieOfRecord(one))]);
+      }),
+    );
   }
 
   /**

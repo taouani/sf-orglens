@@ -1,0 +1,142 @@
+# 0261. An object is read with what the code that makes it gives it
+
+- Status: Accepted
+- Date: 2027-01-01
+- Decisions: none (a correction of the fourth of the five steps that the maintainer chose on 2026-12-30 for fewer
+  warnings, with the choices the author made in building it, which the maintainer can strike)
+- Changes: [0259](0259-a-variable-of-a-class-holds-what-the-code-gives-it.md): a member reads the texts of an object
+  that it makes from what it gives that object, and no longer from what every object of the class is given; what one
+  record gives two variables of an object stays together; a text that objects made at many places hold is kept once.
+  [0220](0220-the-resolver-follows-every-text-that-records-hold-in-a-field.md): pairs of more texts than are put together each with
+  each are tied by the variable that names the fewest records
+
+## Context
+
+Record 0259 reads a variable of a class with what the code of the snapshot gives it. It was merged before it was measured
+on the snapshots of a large org, and the measurement, on a copy of them, found more warnings than before it, not fewer.
+Nearly all of them came from one kind of class, which the public codebases hold only in small: a class that puts queries
+together, takes the object and a condition of its query from one record of custom metadata, through an object of another
+class, runs the query itself, and is used at hundreds of places, each of which hands on the name of the record that it
+was given.
+
+```apex
+public class Hue {
+  public String chosen;
+  public String rim;
+  public static Hue get(String name) {
+    Tint_Rule__mdt rule = [SELECT Of__c, Aim__c FROM Tint_Rule__mdt WHERE DeveloperName = :name];
+    Hue made = new Hue();
+    made.chosen = rule.Of__c;
+    made.rim = rule.Aim__c;
+    return made;
+  }
+}
+public class Sorter {
+  String chosen;
+  String rim;
+  public Sorter one(String name) {
+    Hue hue = Hue.get(name);
+    chosen = hue.chosen;
+    rim = hue.rim;
+    return this;
+  }
+  public void run() {
+    Database.query('SELECT Id FROM ' + chosen + ' WHERE ' + rim + ' != null');
+  }
+}
+```
+
+Three things went wrong there. The object of each record was read beside the field of each other record, since the
+record that holds both was no longer known where the second class read them. A member that made an object read what
+every object of the class is given, and not what it gave its own. And every text was kept once for each place that uses
+the class, so that lists passed their limits, the rest was cut, and at the size of that org the analysis ran out of
+memory. A made-up project of that form, with some two hundred places and a hundred records, takes more than 7 GB with
+record 0259 and does not end.
+
+## Decision
+
+**A member reads an object that it makes with what it gives that object, what one record gives an object stays together,
+and a text of a class is kept once however many places give it.**
+
+1. **In the member that makes it.** A member follows the texts that the variables of an object hold which it makes with
+   `new`, which a call gives back to it, or which a class keeps in a variable for it: what the member gives them, and what
+   the methods that it calls on the object give them, in the order of the code. A text that a method of the object reads
+   is the one that the object holds then. Only where the member hands the object to code that is not followed is it read,
+   as before, with what every object of its class can hold.
+2. **A list of such an object.** A list of an object that a member makes and hands to nothing holds what its class gives
+   every object, the items it starts with and those its constructor adds, and what the calls of the member add. Where no
+   call of the member gives it an item, it is empty, whatever another member gives an object of its own.
+3. **The record of an object.** What one run of a member gives the variables of an object that it makes, under the
+   condition that a variable of its own holds a record of custom metadata, goes together as that record holds it. The tie
+   is the place where the variable is declared, which is the same each time the code is read, so what two uses give two
+   objects of the class is told apart by the record alone. And the name of a record that a query of a method asks for
+   (`WHERE DeveloperName = :name`) ties what the method gives the variables of its object, as every other parameter of it
+   does since record 0259. So `Sorter.run` above reads each object with the field of its own record, whether the record
+   is found by a query, by `getInstance`, in a loop through `getAll().values()` or in a constructor.
+4. **One text of many places.** A text that a variable of a class holds for the objects that the code makes at several
+   places is kept once: with the places, the members that give it and the calls that do, each as a list of at most 256.
+   Beyond them the text says no place. Two texts of one place still go together, and a text of one place with none of
+   another. A list of a class takes at most 4,096 items, which is more than is followed of it, and is one that can hold
+   something else beyond them. What is kept for an object that asks for a list says nothing of that object, so it is kept
+   once for all.
+5. **Pairs of many texts.** Where two values are more pairs of texts than are put together each with each (record 0220),
+   the pairs that a variable ties are found by the one variable, among those on which each text of both is made under a
+   condition, that names the fewest records. A condition that names the places of the objects, or the calls, names as
+   many for each text as there are, and was asked first for every pair before.
+6. **A field beside an object that nothing holds it together with** (record 0259) is left out where the snapshot knows
+   it on another object that the same use reads it of, also where that other object and the field are held together. A
+   text that a call gives a method is such a field beside what a variable of a class holds of the object that the call
+   is made on. A field that every custom object has, as `Name` or `OwnerId`, is known on a custom object that the org did
+   not describe.
+7. **A search** that a class puts together of what its variables hold is sorted as a query is: each object after
+   `RETURNING` with the fields in its brackets.
+8. **An empty field of a record.** Where a record of custom metadata leaves a field without a value, a text that the code
+   makes of it is `null` there, and the other fields of the record are read as they are: the object that the record
+   names is still read where its condition is empty.
+9. **A loop that counts.** A name that a loop makes with its counter, `'Tile_' + i + '__c'` for `i` from 1 to 3, is read
+   for each number, where the code writes both ends and the step is 1, for at most 16 rounds. Where an end is not
+   written, the number is a part that is not known.
+
+**What stays.** Each of these is a limit that is known:
+
+- Only the variables of an object that hold a text are followed in the member that makes it, and a list only as point 2
+  says. An object that a member is handed by a caller is read with what every object of its class holds.
+- A class that runs its query itself is read by that method, with what every object of the class holds, and not once for
+  each use: the first 16 forms of the text are read, and one warning says that there are more. Reading such a method
+  again for each use would say which use runs which query. It is not built.
+- An object that a class keeps in a static map under a key is not tied to that key. The record that the run which made
+  it gave it still holds its texts together. Where nothing does, the fields are sorted by the objects that have them.
+- More than 256 places, members or calls of one text are not told any more, and a text of an object made at one of them
+  can then stand beside the text of an object made at another, as before record 0259. Of two places that give one text
+  under two calls each, a call of one place is taken to go with the other place too.
+- A variable of a class that holds a text from its declaration and that only some uses give another one is read with
+  both. A value that the code sets to `null` is a text of no character where it is put beside others.
+- A name that a helper makes by walking the parts of a path (`path.split('\\.')`, then `get` of each part) is not
+  followed, though the caller knows the path. A condition that a method adds to a variable of a class which starts as an
+  empty text (`rim += ' AND ...'`), and that another method puts behind a query written in one piece, is not read,
+  and nothing says so. Both were so before record 0259.
+- A relationship that a loop makes with its counter, `one.getSObject('Seam_' + i + '__r').get('Hem__c')`, names the
+  relationships and not the field behind them. A loop whose end is a field of a record says nothing.
+- The measurement of the org reported that, where a loop counts beside branches that make more than 16 texts together,
+  names of the other branches fall out without a warning. The author could not reproduce it with 15 made-up forms, which
+  all read right, and it is open.
+
+## Consequences
+
+- `extraction-apex-made-objects.test.ts` holds the points, with the form above at 64 places and 42 records, which passes
+  the limit of pairs and the limit of items. 18 of its 23 tests fail on the code of record 0259. A test of
+  `extraction-apex-texts.test.ts` holds point 5.
+- A made-up project of the form above with some two hundred places and a hundred records is read in 13 seconds with
+  less than 1 GB, each object with the field of its own record and no warning.
+- On the eight public codebases the analysis finds 175 references it did not find before, at 65 places, and 116 of
+  before are gone (317,952 to 318,011). The warnings `PATH_NOT_FOLLOWED` are 1,895 (1,893 before) and
+  `RELATIONSHIP_GUESSED` 326 (330). Each place was read beside its code. Most of what is gone are fields that a query
+  builder was read with on the object of another use, and objects that were `possible` and are named now. In NPSP, the
+  rules of a filter, which are made at many places with an object and a field each, are now read with their pairs (33
+  references, one warning less). In PMM the warnings rise from 37 to 44: a member that makes its query builder now reads
+  the object, and a child relationship of the query that is not known is a warning of its own.
+- An analysis made before this change has to be made again (`orglens analyse <source>`). On the machine that the author
+  measured on, NPSP takes 79 seconds and 1.7 GB (74 seconds and 1.9 GB before) and PMM 47 seconds and 1.2 GB (39 seconds
+  and 1.0 GB). The others take as long as before.
+- The change is measured on a copy of the snapshots of the org before it is merged. Nothing of that org is in the
+  repository.

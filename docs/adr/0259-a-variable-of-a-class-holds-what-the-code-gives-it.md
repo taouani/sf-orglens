@@ -127,7 +127,9 @@ with that value, and any other member reads every value that the code of the sna
   field on such an object. A method of a class that the code runs on an object of no known place, and a `public` one that no
   code of the snapshot calls, reads what every object of the class holds. Where a constructor is `global`, or a method can
   give the class another object after its constructor read the fields of the first one, each field goes with each object, and
-  one that lacks it is told as `unresolved`.
+  one that lacks it is told as `unresolved`. Record
+  [0261](0261-an-object-is-read-with-what-the-code-that-makes-it-gives-it.md) reads an object in the member that makes it,
+  and keeps together what one record gives it.
 - What one method gives an object, and what another one gives it, go together each with each. So where two methods, or a
   method and a constructor, each give a class its object and its fields, a field of the one is also read on the object
   of the other, if that object has a field of its name. A list of a class holds what each method of the class adds to

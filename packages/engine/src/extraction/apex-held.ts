@@ -15,6 +15,8 @@ import {
   freed,
   freedOfAll,
   freedOfPlace,
+  heldAnywhere,
+  heldByEither,
   givenBy,
   objectHolds,
   type HeldLists,
@@ -67,6 +69,14 @@ export interface PutsInto {
 /** The most pieces of a list that is followed, as of a list that methods fill (`MOST_ADDED` of the resolver). */
 export const MOST_PIECES_OF_A_LIST = 4096;
 
+/**
+ * The most items of a list of a class that are taken. A list of that many is longer than is followed, since each item
+ * counts for two pieces or more: what is taken beyond them would only be left out again. A class whose objects are made
+ * in hundreds of places, each given what another object holds, would hold an item for each pair of places otherwise
+ * (decision record 0261).
+ */
+const MOST_ITEMS_OF_A_LIST = MOST_PIECES_OF_A_LIST;
+
 const NOT_KNOWN: Text = holeText(undefined, 'text');
 
 /** An item that a variable holds, with what says to which objects it is given on. */
@@ -90,6 +100,14 @@ interface Holds {
   readonly keys: Map<string, Text>;
   /** Whether the code puts something under a key that is not known, or can change it in a way that is not seen. */
   open: boolean;
+  /** The lists that hold more items than are taken (`MOST_ITEMS_OF_A_LIST`), by their keys: the later ones are left out. */
+  readonly cut: Set<string>;
+  /**
+   * Of a variable that holds a text: where each item stands in `order`, by what tells it apart without the object that
+   * holds it (`heldAnywhere`). An item that a second place gives is kept once, as one of either (`heldByEither`,
+   * decision record 0261).
+   */
+  readonly ofOnePlace: Map<string, number>;
 }
 
 /** The key of the one list of a variable that is no map. */
@@ -186,7 +204,11 @@ export class HeldVariables {
     for (const one of this.reach(variable)) if (this.reach(one).has(variable)) group.add(one);
     for (const one of group) for (const next of this.nextOf(one)) if (!group.has(next)) this.solved(next);
     for (const one of group)
-      this.holds.set(one, { lists: new Map(), order: [], keys: new Map(), open: this.putsOf(one).open });
+      this.holds.set(one, {
+        ...{ lists: new Map(), order: [], keys: new Map(), open: this.putsOf(one).open },
+        cut: new Set(),
+        ofOnePlace: new Map(),
+      });
     for (let changed = true; changed;) {
       changed = false;
       for (const one of group) {
@@ -198,7 +220,16 @@ export class HeldVariables {
     const texts = [...group].filter((one) => this.putsOf(one).text === true);
     const before = new Map(texts.map((one) => [one, [...(this.holds.get(one)?.lists.get(ALONE)?.values() ?? [])]]));
     for (const one of texts) for (const put of this.putsOf(one).puts) this.take(one, put, group, before);
-    return this.holds.get(variable) ?? { lists: new Map(), order: [], keys: new Map(), open: true };
+    return (
+      this.holds.get(variable) ?? {
+        lists: new Map(),
+        order: [],
+        keys: new Map(),
+        open: true,
+        cut: new Set(),
+        ofOnePlace: new Map(),
+      }
+    );
   }
 
   /** The variables whose lists the code puts into a variable, or uses as a key of it. */
@@ -247,17 +278,38 @@ export class HeldVariables {
       holds.lists.set(name, items);
       const isText = this.putsOf(variable).text === true;
       const add = (item: Text): void => {
+        if (holds.cut.has(name)) return;
         const free = isText ? freedOfPlace(item) : freedOfAll(item);
-        const id = itemKey(free);
+        // The same text of objects that the code makes at two places is one text, of an object made at either: what
+        // tells it apart says nothing of the object that holds it.
+        const ofText = isText && key === undefined;
+        const id = itemKey(ofText ? heldAnywhere(free) : free);
+        const at = ofText ? holds.ofOnePlace.get(id) : undefined;
+        const kept = at === undefined ? undefined : holds.order[at];
+        if (at !== undefined && kept !== undefined) {
+          const both = heldByEither(kept.text, free);
+          if (both === kept.text) return;
+          items.set(id, both);
+          holds.order[at] = { ...kept, text: both, place: '' };
+          changed = true;
+          return;
+        }
         if (items.has(id)) return;
+        if (items.size >= MOST_ITEMS_OF_A_LIST) {
+          holds.cut.add(name);
+          return;
+        }
         items.set(id, free);
         if (key !== undefined) return;
+        if (ofText) holds.ofOnePlace.set(id, holds.order.length);
         const passed = this.passed.get(item) ?? [];
         holds.order.push({ text: free, place: placeOfItem(free), passed, id: textKey(bare(free)) });
       };
       for (const { before: start, items: own } of lists) {
+        if (holds.cut.has(name)) break;
         if (start.length > 0) for (const item of this.copied(variable, start, group)) add(item);
         for (const item of own) {
+          if (holds.cut.has(name)) break;
           const isMadeOf = isText && isMadeOfOne(item, group);
           if (isMadeOf !== (before !== undefined)) continue;
           for (const one of this.copied(variable, item, group, before)) add(one);
@@ -350,8 +402,11 @@ export class HeldVariables {
         order: [],
         keys: new Map(),
         open: true,
+        cut: new Set(),
+        ofOnePlace: new Map(),
       };
-      const { open } = holds;
+      // Of a list that is longer than is taken, the items that were left out are not known.
+      const open = holds.open || (alone.key !== EVERY_KEY && holds.cut.has(alone.key ?? ALONE));
       const items = itemsOfKey(holds, alone.key);
       if (items === undefined) {
         return (alone.key !== undefined && !open) || (alone.key === undefined && group.has(alone.variable))
