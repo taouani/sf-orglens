@@ -1209,7 +1209,9 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
   eda: { written: 208, metadata: 0, built: 1233, possible: 283, pathsNotFollowed: 234 },
   'nebula-logger': { written: 43, metadata: 19, built: 152, possible: 55, pathsNotFollowed: 54 },
-  npsp: { written: 667, metadata: 4634, built: 4471, possible: 1313, pathsNotFollowed: 971 },
+  // Three names that a method of NPSP reads behind `instanceof` and `&&` are written there, and no longer built at
+  // each of its calls (decision record 0261).
+  npsp: { written: 670, metadata: 4634, built: 4456, possible: 1313, pathsNotFollowed: 971 },
   'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 12, pathsNotFollowed: 3 },
   pmm: { written: 0, metadata: 36, built: 122, possible: 65, pathsNotFollowed: 43 },
   'volunteers-for-salesforce': { written: 30, metadata: 56, built: 541, possible: 124, pathsNotFollowed: 154 },
