@@ -9,4 +9,5 @@ class that takes the object and a condition of its query from one record, throug
 with each object beside the field of its own record. A text that objects made at many places hold is kept once: a
 project with such a class at hundreds of places no longer runs out of memory. A search that a class puts together is
 sorted as a query, a field that a record leaves empty leaves the other fields of the record as they are, and a name that
-a loop makes with its counter is read for each number (decision record 0261).
+a loop makes with its counter is read for each number. A query with more than 16 forms, which is kept as one text with
+parts that can be left out, no longer reads the conditions of one use on the object of another (decision record 0261).

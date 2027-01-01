@@ -1795,6 +1795,19 @@ function assignments(bodies: readonly (Stmt | Expr | undefined)[]): Map<string, 
 const MOST_COUNTED = 16;
 
 /**
+ * The condition that the variable of a loop that counts holds the number at `index` of its numbers, in the round that
+ * has the number `round`. It is one of a variable that the loop declares, which a text kept for the next round drops
+ * (`ofEveryRound`).
+ */
+const inRound = (round: number, index: number): Condition => ({
+  param: round,
+  record: true,
+  is: true,
+  values: [String(index)],
+  folded: true,
+});
+
+/**
  * The numbers that the variable of a loop goes through where the loop counts (decision record 0261), each as a text:
  * `for (Integer i = 1; i <= 3; i++)`, with both ends written as numbers, one added after each round, and a body that
  * gives the variable nothing. So a name that the code builds with the number, as `'Line_' + i + '__c'`, is each of
@@ -7751,8 +7764,15 @@ class Resolver implements ApexResolver {
           const counted = countedBy(stmt);
           const counter = counted === undefined ? undefined : this.lookup(counted.name);
           this.loop([stmt.cond, stmt.body, ...stmt.update], () => {
-            // The variable of a loop that counts holds one of its numbers in each round (decision record 0261).
-            if (counter !== undefined && counted !== undefined) this.context.texts.set(counter, counted.texts);
+            // The variable of a loop that counts holds one of its numbers in each round (decision record 0261): the same
+            // one wherever the round reads it, so a text that names it twice is one text for each number.
+            if (counter !== undefined && counted !== undefined) {
+              const round = this.numbered();
+              this.context.texts.set(
+                counter,
+                counted.texts.flatMap((text, index) => under([text], [inRound(round, index)])),
+              );
+            }
             if (stmt.cond !== undefined) this.ev(stmt.cond);
             // Before each round the loop can end. A round that is read stands for one or none (`loop`).
             this.branches([

@@ -95,7 +95,24 @@ and a text of a class is kept once however many places give it.**
    names is still read where its condition is empty.
 9. **A loop that counts.** A name that a loop makes with its counter, `'Tile_' + i + '__c'` for `i` from 1 to 3, is read
    for each number, where the code writes both ends and the step is 1, for at most 16 rounds. Where an end is not
-   written, the number is a part that is not known.
+   written, the number is a part that is not known. The number is one in a round: where a round writes the counter
+   twice, both names are of that round, and four rounds make four texts and not sixteen. Before, a text that started in
+   one of two ways by an `if` on something that is no parameter passed the 16 forms that are followed so, and its first
+   names were left out with a reference `possible` alone.
+10. **Calls that give two texts.** That calls give both texts of a pair holds the pair together only where one call gives
+    each. Where several calls give a text, as for what an object holds that another class keeps for every caller, each of
+    them can give another text of the other one, and the pair is sorted by the fields that the snapshot knows (point 6).
+    Before, two lists of calls that differed were taken for a tie, and a condition that one use adds was read on the
+    object of every use. Where no object of the pairs is known to have the field, one warning says that nothing says
+    which object it is a field of, in place of a reference for each object.
+11. **A text that stands for others** (record 0255), which a value of more than 16 forms becomes where the forms differ
+    by parts that the code can leave out, keeps one list of conditions for all its pieces. Each piece now keeps as well
+    which of them it was not made under before the texts became one (`Piece.apart`), so the object and a field of such a
+    text are asked what holds them together as those of a text that is followed are. Before, every piece of it went with
+    every other: a class that puts its query together of an object and of conditions that its callers add, with an
+    optional `WHERE` and an optional `LIMIT`, was read with the conditions of one use on the object of another as soon
+    as it had more than 16 forms. The mark goes with the piece where its conditions are told anew, and a piece that is
+    written again without it goes with the rest of its text, as before.
 
 **What stays.** Each of these is a limit that is known:
 
@@ -105,7 +122,8 @@ and a text of a class is kept once however many places give it.**
   each use: the first 16 forms of the text are read, and one warning says that there are more. Reading such a method
   again for each use would say which use runs which query. It is not built.
 - An object that a class keeps in a static map under a key is not tied to that key. The record that the run which made
-  it gave it still holds its texts together. Where nothing does, the fields are sorted by the objects that have them.
+  it gave it still holds its texts together. Where nothing does, the fields are sorted by the objects that have them,
+  and a method that no use calls for such an object is still read with it.
 - More than 256 places, members or calls of one text are not told any more, and a text of an object made at one of them
   can then stand beside the text of an object made at another, as before record 0259. Of two places that give one text
   under two calls each, a call of one place is taken to go with the other place too.
@@ -117,14 +135,11 @@ and a text of a class is kept once however many places give it.**
   and nothing says so. Both were so before record 0259.
 - A relationship that a loop makes with its counter, `one.getSObject('Seam_' + i + '__r').get('Hem__c')`, names the
   relationships and not the field behind them. A loop whose end is a field of a record says nothing.
-- The measurement of the org reported that, where a loop counts beside branches that make more than 16 texts together,
-  names of the other branches fall out without a warning. The author could not reproduce it with 15 made-up forms, which
-  all read right, and it is open.
 
 ## Consequences
 
 - `extraction-apex-made-objects.test.ts` holds the points, with the form above at 64 places and 42 records, which passes
-  the limit of pairs and the limit of items. 18 of its 23 tests fail on the code of record 0259. A test of
+  the limit of pairs and the limit of items. 22 of its 27 tests fail on the code of record 0259. A test of
   `extraction-apex-texts.test.ts` holds point 5.
 - A made-up project of the form above with some two hundred places and a hundred records is read in 13 seconds with
   less than 1 GB, each object with the field of its own record and no warning.
@@ -134,7 +149,16 @@ and a text of a class is kept once however many places give it.**
   builder was read with on the object of another use, and objects that were `possible` and are named now. In NPSP, the
   rules of a filter, which are made at many places with an object and a field each, are now read with their pairs (33
   references, one warning less). In PMM the warnings rise from 37 to 44: a member that makes its query builder now reads
-  the object, and a child relationship of the query that is not known is a warning of its own.
+  the object, and a child relationship of the query that is not known is a warning of its own. Eight of the new
+  references are wrong, by limits that stay: a field that a query builder adds only where a call asks for it, at two
+  places where a member makes the builder and does not ask, and `Name` and `RecordTypeId` of three objects at a place
+  where record 0259 already crossed the objects and the fields of a field mapping
+  ([reference-sample.md](../research/gate/reference-sample.md), section "Record 0261"). The number of a round in point
+  9 and points 10 and 11 move no reference and no warning of these codebases as a repository is analysed: the
+  measurement on the org found their forms, and four tests hold them, which fail without them. Without the model of the
+  standard objects, as the draws of the samples see the codebases, five wrong references of record 0259 go by points 10
+  and 11, conditions of one use of a query builder on the object of another. With the model, four of them stay: it
+  knows their fields on those objects, and a field that its object has is not sorted out.
 - An analysis made before this change has to be made again (`orglens analyse <source>`). On the machine that the author
   measured on, NPSP takes 79 seconds and 1.7 GB (74 seconds and 1.9 GB before) and PMM 47 seconds and 1.2 GB (39 seconds
   and 1.0 GB). The others take as long as before.

@@ -506,6 +506,40 @@ came in.
   80, 82, 92, 124, 137, 149 and 151 now.
 - **With the model of the standard objects**, the same 38 references go from `probable` to `confirmed` as before.
 
+## Record 0261 (1 January 2027)
+
+Record 0261 reads an object in the member that makes it, and keeps together what one record of custom metadata gives it.
+As the draws see the eight codebases, without the model of the standard objects, it adds 175 references, which are held
+apart from the draws as those of records 0257 and 0259 are, by their hashes in
+[since-the-samples.txt](since-the-samples.txt) `[run]`. It takes 142 away: 125 of those that record 0259 added, whose
+hashes left the file, and 17 that the draws hold, listed in [since-the-draw.tsv](../phase-3/since-the-draw.tsv) `[run]`.
+None of the 142 stood in the sample, and the draw is as it was `[run]`. The places were read beside their code `[read]`:
+
+- **The 17 of the draws** are `possible` reads and writes of `Contact` in a test class of EDA,
+  `AFFL_MultiRecordType_TEST.cls`, where its tests hand on or read the name of a field that an object of their test data
+  keeps. The analysis names the field now, `Primary_Organization__c`, `probable`, at the place where the test makes that
+  object, with a `possible` reference to `Contact` beside it for the prefix of the namespace. The constructor of the
+  object fills the variable with that name: it is right.
+- **Most of the 125 were fields on the object of another use of a class**: the named credential of another client at
+  two callouts of Apex Recipes, whose own are found at the texts that name them now, also in three tests; the fields
+  and the guessed relationships of one summary object of the rollups of NPSP on the three others; the conditions of one
+  query of recurring donations beside the object of another; and the id of an event of Nebula Logger where only a
+  builder of another object asks for a mock id.
+- **Five of the 125 go by points 10 and 11 of the record**, where a query of more than 16 forms is asked of each piece
+  what holds it to the object. `CurrencyIsoCode` of `DuplicateRecordSet` at `CON_ContactMerge_CTRL.cls:1338` and of
+  `Account` and `Contact` at `UTIL_Finder.cls:222` of NPSP: the three members make the query builder and never ask for
+  that field, which the builder adds only where a call does. And at `Finder.cls:22` of PMM, which counts with the
+  builder that any caller hands it, `CreatedDate` of `Contact` and a `Status__c` of no object: the conditions of the
+  builders of other objects, while the builder of contacts names four other fields. The model of the standard objects
+  knows `CurrencyIsoCode` and `CreatedDate` on these objects, so with it four of the five are still read: a field that
+  its object has is not sorted out.
+- **Eight of the 175 are wrong, by limits that stay.** `AsyncApexJob.CurrencyIsoCode` at `TEST_SObjectGateway.cls:417`
+  and `:433` of NPSP: the member makes its query builder there, the object is right, and the builder adds the field only
+  where a call asks for it, which these do not (record 0259: a list of a class holds what every method of the class
+  adds). And `Name` and `RecordTypeId` of three objects of the field mappings at `GE_Template.cls:528` of NPSP, which are
+  pairs of no mapping: every custom object has these fields, so nothing sorts them out (point 6 of the record).
+- **With the model**, which is how a repository is analysed, the record adds 175 references and takes 116 away.
+
 ## Not done
 
 - **The second reader has not read the 30 references.** Pass mark (3) is met for the reading of the author; the reading

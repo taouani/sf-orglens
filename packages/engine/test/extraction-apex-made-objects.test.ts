@@ -182,6 +182,65 @@ describe('the object and a field of a query that one record of custom metadata g
   });
 });
 
+describe('a condition that one use adds to a query whose object another class keeps in a map', () => {
+  const RECORDS = { Mild: { Of__c: 'Swatch__c', Aim__c: 'Red__c != null' }, Bare: { Of__c: 'Tile__c' } };
+  /** The other class keeps its objects by the name of their record: nothing ties one it gives back to the name. */
+  const KEPT = hueOf([
+    'static Map<String, Hue> kept = new Map<String, Hue>();',
+    `public static Hue get(String name) { Hue made = kept.get(name); if (made == null) { Tint_Rule__mdt rule = ${BY_NAME}; kept.put(name, made = new Hue()); made.chosen = rule.Of__c; made.rim = rule.Aim__c; } return made; }`,
+  ]);
+  /** A class that takes the object and a condition from the other one, lets a use add conditions, and counts. */
+  const sorter = (ending: string): string[] => [
+    'String chosen; String rim; Integer topmost;',
+    'public Sorter one(String name) { Hue hue = Hue.get(name); chosen = hue.chosen; rim = hue.rim; return this; }',
+    "public Sorter andAlso(String one) { if (!String.isBlank(rim)) { rim += ' AND ' + one; } else { rim = one; } return this; }",
+    `public Integer tally() { String text = 'SELECT COUNT() FROM ' + chosen; if (rim != null) { text += ' WHERE ' + rim; } ${ending} return Database.countQuery(text); }`,
+  ];
+  /** Two uses: one of `Swatch__c`, which adds conditions, and one of `Tile__c`, which adds none. */
+  const named = (chain: string, first = '', ending = ''): string[] | undefined => {
+    const tone = [
+      'public class Tone {',
+      `static void mild(${first}) { new Sorter().one('Mild')${chain}.tally(); }`,
+      "static void bare() { new Sorter().one('Bare').tally(); }",
+      '}',
+    ];
+    return namedByText(reader, sorter(ending), undefined, RECORDS, { Hue: KEPT, Tone: tone })['tally'];
+  };
+  const OF_ITS_USE = ['swatch', 'swatch.blue', 'swatch.red', 'tile'];
+
+  it('is not of the object of another use: that calls give both is no tie where several give the object', () => {
+    // The call that names the condition names the record as well, but which object the map gives back is not known.
+    const given = [
+      'String chosen; String rim;',
+      'public Sorter one(String name, String rim) { Hue hue = Hue.get(name); chosen = hue.chosen; this.rim = rim; return this; }',
+      "public Integer tally() { return Database.countQuery('SELECT COUNT() FROM ' + chosen + ' WHERE ' + rim); }",
+    ];
+    const tone = [
+      'public class Tone {',
+      "static void mild() { new Sorter().one('Mild', 'Blue__c = 1').tally(); }",
+      "static void bare() { new Sorter().one('Bare', 'Crest__c = 1').tally(); }",
+      '}',
+    ];
+    expect(namedByText(reader, given, undefined, RECORDS, { Hue: KEPT, Tone: tone })['tally']).toEqual([
+      'swatch',
+      'swatch.blue',
+      'tile',
+      'tile.crest',
+    ]);
+  });
+
+  it('is so where a later call of the use adds it to what the record holds', () => {
+    expect(named(".andAlso('Blue__c = 1')")).toEqual(OF_ITS_USE);
+  });
+
+  it('is so where the query has more forms than are followed, and is one text with parts that can be left out', () => {
+    // Twenty forms: each part of the one text keeps what it was made under, which is not what the object was.
+    const chain = ".andAlso('Red__c = 1').andAlso(wide ? 'Blue__c = 1' : 'Blue__c = 2')";
+    const ending = "if (topmost != null) { text += ' LIMIT ' + topmost; }";
+    expect(named(chain, 'Boolean wide', ending)).toEqual(OF_ITS_USE);
+  });
+});
+
 describe('a class that many places use, each for the record whose name its caller hands on', () => {
   /** The class takes the object and a field from an object of the other class, and runs a query of both. */
   const sorter = [
@@ -297,6 +356,28 @@ describe('a name that a loop makes with its counter', () => {
     expect(named("for (Integer i = 1; i <= brink; i++) { text += ', Tile_' + i + '__c'; }", 'Integer brink')).toEqual(
       NOT_KNOWN,
     );
+  });
+
+  it('is one number in a round, where a round writes it twice and the text starts in one of two ways', () => {
+    // The two names of a round are of one number: four rounds make four texts for each way, not sixteen.
+    const fields = ['Red__c', 'Blue__c', 'Tile_1__c', 'Tile_2__c', 'Tile_3__c', 'Tile_4__c'];
+    const run = (way: string, first = ''): string =>
+      [
+        `static void run(${first}) { String rim = 'Red__c = 1'; if (${way}) { rim = 'Blue__c = 1'; }`,
+        "for (Integer i = 1; i <= 4; i++) { rim += ' AND (Tile_' + i + '__c = null OR Tile_' + i + '__c = 1)'; }",
+        "Database.query('SELECT Id FROM Swatch__c WHERE ' + rim); }",
+      ].join(' ');
+    const ALL = [
+      'swatch',
+      'swatch.blue',
+      'swatch.red',
+      'swatch.tile_1',
+      'swatch.tile_2',
+      'swatch.tile_3',
+      'swatch.tile_4',
+    ];
+    for (const [way, first] of [["UserInfo.getName() == 'x'"], ["brink == 'x'", 'String brink']] as const)
+      expect(namedByText(reader, [run(way, first)], undefined, {}, {}, { Swatch__c: fields })['run']).toEqual(ALL);
   });
 });
 
