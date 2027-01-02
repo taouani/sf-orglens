@@ -3528,6 +3528,31 @@ interface ResolverOptions {
   readonly pages?: PagesInput | undefined;
 }
 
+/**
+ * The uses of a method that were read at one call: uses that differ in the method can be the same there. A key is written
+ * only of those that do the same with texts of one name, since it holds every condition of them.
+ */
+class ReadOnce {
+  private readonly alone = new Map<string, readonly [Sink, Name, Use['slots']]>();
+  private readonly keys = new Map<string, Set<string>>();
+
+  /** Whether the same use was read before, or from now on is. */
+  had(sink: Sink, name: Name, slots: Use['slots']): boolean {
+    const kind = `${sink.k} ${name.text}`;
+    const one = this.alone.get(kind);
+    if (one === undefined) {
+      this.alone.set(kind, [sink, name, slots]);
+      return false;
+    }
+    const keys = this.keys.get(kind) ?? new Set([JSON.stringify(one)]);
+    this.keys.set(kind, keys);
+    const key = JSON.stringify([sink, name, slots]);
+    if (keys.has(key)) return true;
+    keys.add(key);
+    return false;
+  }
+}
+
 class Resolver implements ApexResolver {
   private readonly members = new Map<ComponentKey, MemberInfo>();
   /** Which parameters of a method are of an object that a call gives (`takesObject`). */
@@ -13811,7 +13836,7 @@ class Resolver implements ApexResolver {
       const { given, shown, stands, places } = this.givenTo(one, values, args, at.at);
       const forCall = this.forThisCall(run, at, through) ?? this.keptForCall(run, worked.made, values, args);
       // Uses that differ in the method can be the same at the call, where all its characters stand.
-      const read = new Set<string>();
+      const read = new ReadOnce();
       const counts = new Map<string, number>();
       for (const use of uses) {
         // What a method puts into a variable of a class refers to nothing.
@@ -13876,9 +13901,7 @@ class Resolver implements ApexResolver {
             });
           continue;
         }
-        const key = JSON.stringify([sink, name, slots]);
-        if (read.has(key)) continue;
-        read.add(key);
+        if (read.had(sink, name, slots)) continue;
         const before = ctx.replay;
         ctx.replay = {
           ...{

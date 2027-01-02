@@ -13,6 +13,7 @@
  */
 import type { Pos } from './apex-syntax.ts';
 import { isSo, splitBy, textOf, type PartOfText, type TextMethod } from './apex-text-methods.ts';
+import { notesOn } from './noted.ts';
 
 /**
  * What a part of a text that is not known is: a number, a Boolean, a date or a time make no name. `object` is the name
@@ -349,8 +350,8 @@ const keptOf = (piece: Piece): Part & Pick<Piece, 'under' | 'apart'> => ({
 
 /** A piece without what says whether the code left it out. */
 function inWhole(piece: Piece): Piece {
-  if (piece.only === undefined && piece.off === undefined) return piece;
-  return Object.fromEntries(Object.entries(piece).filter(([key]) => key !== 'only' && key !== 'off')) as Piece;
+  const { only, off, ...rest } = piece;
+  return only === undefined && off === undefined ? piece : rest;
 }
 
 /** Whether a text stands for others that lack a part of it. */
@@ -756,7 +757,7 @@ export const isItem = (piece: Piece | undefined): boolean => piece?.k === 'hole'
 export const isSomewhere = (piece: Piece): boolean => piece.k === 'hole' && piece.isSomewhere === true;
 
 /** The lists that `ofNoPlaces` gave, by the ones that it was given: a variable of a class is read at many places. */
-const OF_NO_PLACES = new WeakMap<Texts, Texts>();
+const OF_NO_PLACES = notesOn<Texts, Texts>();
 
 /**
  * A list that holds each item that any code adds to a variable of a class, each once, in an order that says nothing: the
@@ -898,8 +899,8 @@ function partsOf(text: Text): { readonly before: Piece[]; readonly items: Piece[
 }
 
 /** The keys of texts that were asked for. Nothing changes a text once it is made. */
-const ITEM_KEYS = new WeakMap<Text, string>();
-const TEXT_KEYS = new WeakMap<Text, string>();
+const ITEM_KEYS = notesOn<Text, string>();
+const TEXT_KEYS = notesOn<Text, string>();
 
 /** What tells a text apart, with the conditions it is made under. */
 export function itemKey(text: Text): string {
@@ -1556,7 +1557,7 @@ export const OF_ONE_OBJECT = -2_000_000;
 export const isOfOneObject = (condition: Condition): boolean =>
   condition.record === true && condition.param <= OF_ONE_OBJECT;
 /** The ties of what a variable holds as the objects have them whose variable was read, by the number of the object. */
-const OF_OBJECTS = new WeakMap<Condition, Map<number, Condition>>();
+const OF_OBJECTS = notesOn<Condition, Map<number, Condition>>();
 /** How far apart the numbers of two ties of an object are (`objectHolds`): more than there are objects. */
 const OF_EACH_OBJECT = 1_000_003;
 
@@ -1593,7 +1594,7 @@ export function ofObject(texts: Texts, place: Pos, at: Pos, of: number): Texts {
     })),
   );
   // Another place and another object make no two texts the same.
-  return TOLD_APART.has(texts) ? alike(moved) : moved;
+  return TOLD_APART.get(texts) === true ? alike(moved) : moved;
 }
 
 /** What stands beside the values of the condition that a variable of a class holds one of some texts, for any other text. */
@@ -1605,7 +1606,8 @@ function valuesOfHeld(item: Text): readonly string[] {
   return whole === undefined ? [textKey(item), ANY_TEXT] : [heldKey(whole)];
 }
 
-const heldKey = (whole: string): string => textKey([{ k: 'chars', text: whole, at: undefined }]);
+/** The key of a text of characters that stand nowhere, as `textKey` writes it. */
+const heldKey = (whole: string): string => JSON.stringify([{ k: 'chars', text: whole }]);
 
 /** The text of a value of such a condition (`heldKey`), and `undefined` for one that is not known. */
 function textOfKey(key: string): string | undefined {
@@ -1742,12 +1744,15 @@ function withConditions(texts: Texts, tell: (conditions: readonly Condition[]) =
     return known;
   };
   return texts.map((text) =>
-    text.map((piece) => ({
-      ...piece,
-      ...(piece.under === undefined ? {} : { under: told(piece.under) }),
-      ...(piece.only === undefined ? {} : { only: told(piece.only) }),
-      ...(piece.apart === undefined ? {} : { apart: told(piece.apart) }),
-    })),
+    text.map((piece) => {
+      const copy = {
+        ...piece,
+        ...(piece.under === undefined ? {} : { under: told(piece.under) }),
+        ...(piece.only === undefined ? {} : { only: told(piece.only) }),
+        ...(piece.apart === undefined ? {} : { apart: told(piece.apart) }),
+      };
+      return writtenAs(piece, copy);
+    }),
   );
 }
 
@@ -1776,7 +1781,7 @@ interface WayHeld {
  * its own. What is kept says nothing of the object that is asked for, so it is as much as the list and no more, however
  * many objects ask (decision record 0261).
  */
-const WAYS_HELD = new WeakMap<Texts, readonly WayHeld[]>();
+const WAYS_HELD = notesOn<Texts, readonly WayHeld[]>();
 
 function waysHeld(list: Texts): readonly WayHeld[] {
   const known = WAYS_HELD.get(list);
@@ -1785,7 +1790,7 @@ function waysHeld(list: Texts): readonly WayHeld[] {
     conditionsOf(item).some(isOfOneObject)
       ? item.map((piece) => {
           const under = piece.under?.filter((condition) => condition.putBy !== true) ?? [];
-          return under.length === 0 ? unconditioned(piece) : { ...piece, under };
+          return under.length === 0 ? unconditioned(piece) : writtenAs(piece, { ...piece, under });
         })
       : item;
   const giversOf = (item: Text): readonly (readonly Giver[])[] =>
@@ -2230,7 +2235,7 @@ export const newOf = (made: string): string => made.slice(0, `${made}${FOR}`.ind
 const isFrom = (made: string, place: string): boolean => made.startsWith(`${place}${FOR}`);
 
 /** The places of each `new` that makes an object for a call (`madeFor`) which a set of places holds, while it has a size. */
-const MADE_FOR = new WeakMap<ReadonlySet<string>, { readonly size: number; readonly of: ReadonlySet<string> }>();
+const MADE_FOR = notesOn<ReadonlySet<string>, { readonly size: number; readonly of: ReadonlySet<string> }>();
 
 /** Whether a set of places holds one, or that of the `new` which makes an object for a call there (`madeFor`). */
 const holdsNewOf = (places: ReadonlySet<string>, place: string): boolean => {
@@ -2597,12 +2602,13 @@ export function heldByEither(kept: Text, more: Text): Text {
     const { under: conditions, only, apart, ...rest } = piece;
     const [left, own] = [conditions === undefined ? [] : told(conditions), only === undefined ? [] : told(only)];
     const others = apart === undefined ? [] : told(apart);
-    return {
+    const copy = {
       ...rest,
       ...(left.length === 0 ? {} : { under: left }),
       ...(only === undefined ? {} : { only: own }),
       ...(others.length === 0 ? {} : { apart: others }),
     };
+    return writtenAs(piece, copy);
   });
   return [...made].some(([one, now]) => one !== now) ? both : kept;
 }
@@ -2623,7 +2629,7 @@ function unconditioned(piece: Piece): Piece {
 const isRound = (piece: Piece): boolean => (piece.k === 'chars' ? piece.round === true : piece.loop !== undefined);
 
 /** The texts without the conditions of their pieces that were asked for: a value that is cut again asks for them again. */
-const BARE = new WeakMap<Text, Text>();
+const BARE = notesOn<Text, Text>();
 
 /** A text without the conditions of its pieces. */
 export function bare(text: Text): Text {
@@ -2636,7 +2642,7 @@ export function bare(text: Text): Text {
 }
 
 /** The keys of conditions that were written out: one can name every record of a type, and stand in each text of it. */
-const CONDITION_KEYS = new WeakMap<Condition, string>();
+const CONDITION_KEYS = notesOn<Condition, string>();
 
 /** What tells conditions apart, whatever the order of their properties. */
 export function conditionKey(condition: Condition): string {
@@ -2648,6 +2654,35 @@ export function conditionKey(condition: Condition): string {
   CONDITION_KEYS.set(condition, key);
   return key;
 }
+
+/** Whether two conditions are the same, whatever the order of their properties (`conditionKey`). */
+const isSameCondition = (one: Condition, other: Condition): boolean =>
+  one === other ||
+  (one.param === other.param &&
+    one.is === other.is &&
+    one.folded === other.folded &&
+    (one.record === true) === (other.record === true) &&
+    (one.asked === true) === (other.asked === true) &&
+    (one.ofText === true) === (other.ofText === true) &&
+    (one.ofText === true || (one.ofItem === true) === (other.ofItem === true)) &&
+    (one.values === other.values ||
+      (one.values.length === other.values.length &&
+        one.values.every((value, index) => value === other.values[index]))));
+
+/** The most conditions that are held against each other one by one: more of them are told apart by their keys. */
+const FEW_CONDITIONS = 32;
+
+/** What says whether a condition is one of some: most conditions differ in the parameter or variable they are on. */
+function isAmong(conditions: readonly Condition[]): (condition: Condition) => boolean {
+  if (conditions.length <= FEW_CONDITIONS)
+    return (condition) => conditions.some((one) => isSameCondition(one, condition));
+  const keys = new Set(conditions.map(conditionKey));
+  return (condition) => keys.has(conditionKey(condition));
+}
+
+/** Whether two conditions are on one parameter or variable (`subjectOf`). */
+const isOnSame = (one: Condition, other: Condition): boolean =>
+  one.param === other.param && (one.record === true) === (other.record === true);
 
 /** What a condition is on: a parameter, or a variable that holds a record. */
 const subjectOf = (condition: Condition): string =>
@@ -2692,13 +2727,13 @@ function eitherLeft(a: Left, b: Left): Left {
  * 0239).
  */
 function eitherConditions(a: readonly Condition[], b: readonly Condition[]): readonly Condition[] {
-  const others = new Set(b.map(conditionKey));
-  const both = a.filter((condition) => others.has(conditionKey(condition)));
+  const both = a.filter(isAmong(b));
   if (both.length === a.length) return a;
-  const kept = new Set(both.map(conditionKey));
+  const isKept = isAmong(both);
   const made = [...both];
-  for (const [subject, own] of bySubject(a, kept)) {
-    const other = bySubject(b, kept).get(subject);
+  const others = bySubject(b, isKept);
+  for (const [subject, own] of bySubject(a, isKept)) {
+    const other = others.get(subject);
     const [one, two] = [leftOf(own), other === undefined ? undefined : leftOf(other)];
     const [first] = own;
     if (first === undefined || one === undefined || one.folded !== two?.folded) continue;
@@ -2710,41 +2745,66 @@ function eitherConditions(a: readonly Condition[], b: readonly Condition[]): rea
   return made;
 }
 
-/** The conditions but those in `kept`, by the parameter or the variable each is on. */
-function bySubject(conditions: readonly Condition[], kept: ReadonlySet<string>): ReadonlyMap<string, Condition[]> {
+/** The conditions but those that are kept, by the parameter or the variable each is on. */
+function bySubject(
+  conditions: readonly Condition[],
+  isKept: (condition: Condition) => boolean,
+): ReadonlyMap<string, Condition[]> {
   const subjects = new Map<string, Condition[]>();
   for (const condition of conditions) {
-    if (kept.has(conditionKey(condition))) continue;
+    if (isKept(condition)) continue;
     const subject = subjectOf(condition);
-    subjects.set(subject, [...(subjects.get(subject) ?? []), condition]);
+    const own = subjects.get(subject);
+    if (own === undefined) subjects.set(subject, [condition]);
+    else own.push(condition);
   }
   return subjects;
 }
 
 /**
- * A text that is made under the conditions of `a` or under those of `b`, which are the same text apart from them: each
- * piece keeps what is so in both (`eitherConditions`), so that it can be made where either can.
+ * What makes of two texts that are the same apart from the conditions they are made under one that is made where either
+ * is: each piece keeps what is so in both (`eitherConditions`). The texts of a value mostly share their pieces, and the
+ * pieces of a text one list of conditions, so what is left of two lists and of a piece is worked out once.
  */
-function eitherWay(a: Text, b: Text): Text {
-  // The pieces of a text mostly share one list of conditions: what is left of two lists is worked out once.
-  const left = new Map<readonly Condition[], Map<readonly Condition[], readonly Condition[]>>();
-  const eitherOf = (one: readonly Condition[], other: readonly Condition[]): readonly Condition[] => {
-    if (one === other) return one;
-    const known = left.get(one)?.get(other) ?? eitherConditions(one, other);
-    left.set(one, (left.get(one) ?? new Map<readonly Condition[], readonly Condition[]>()).set(other, known));
-    return known;
-  };
-  return a.map((piece, index) => {
-    if (piece.under === undefined) return piece;
-    const under = eitherOf(piece.under, b[index]?.under ?? NONE_OF_THEM);
-    if (under === piece.under) return piece;
+class EitherWay {
+  private readonly left = new Map<readonly Condition[], Map<readonly Condition[], readonly Condition[]>>();
+  private readonly made = new Map<Piece, Map<readonly Condition[], Piece>>();
+
+  of(a: Text, b: Text): Text {
+    return a.map((piece, index) => (piece.under === undefined ? piece : this.pieceOf(piece, piece.under, b[index])));
+  }
+
+  private pieceOf(piece: Piece, own: readonly Condition[], other: Piece | undefined): Piece {
+    const under = this.listOf(own, other?.under ?? NONE_OF_THEM);
+    if (under === own) return piece;
+    const known = this.made.get(piece)?.get(under);
+    if (known !== undefined) return known;
     const rest = unconditioned(piece);
-    return under.length === 0 ? rest : { ...rest, under };
-  });
+    const copy = under.length === 0 ? rest : writtenAs(piece, { ...rest, under });
+    this.made.set(piece, (this.made.get(piece) ?? new Map<readonly Condition[], Piece>()).set(under, copy));
+    return copy;
+  }
+
+  private listOf(one: readonly Condition[], other: readonly Condition[]): readonly Condition[] {
+    if (one === other) return one;
+    const known = this.left.get(one)?.get(other) ?? eitherConditions(one, other);
+    this.left.set(one, (this.left.get(one) ?? new Map<readonly Condition[], readonly Condition[]>()).set(other, known));
+    return known;
+  }
 }
 
 /** The conditions, each once. */
 function once(conditions: readonly Condition[]): Condition[] {
+  if (conditions.length <= FEW_CONDITIONS) {
+    const kept: Condition[] = [];
+    for (const condition of conditions) {
+      // Of two that are the same, the last stands at the place of the first.
+      const at = kept.findIndex((one) => isSameCondition(one, condition));
+      if (at < 0) kept.push(condition);
+      else kept[at] = condition;
+    }
+    return kept;
+  }
   const seen = new Map<string, Condition>();
   for (const condition of conditions) seen.set(conditionKey(condition), condition);
   return [...seen.values()];
@@ -2755,11 +2815,22 @@ export function conditionsOf(text: Text): readonly Condition[] {
   const known = CONDITIONS.get(text);
   if (known !== undefined) return known;
   // The pieces of a text mostly share one list.
-  const lists = [...new Set(text.map((piece) => piece.under))].filter((list) => list !== undefined);
-  const [only = NONE_OF_THEM, more] = lists;
-  const conditions = (more === undefined ? EACH_ONCE.get(only) : undefined) ?? once(lists.flat());
-  if (more === undefined) EACH_ONCE.set(only, conditions);
+  let only: readonly Condition[] | undefined;
+  let lists: Set<readonly Condition[]> | undefined;
+  for (const { under: list } of text) {
+    if (list === undefined || list === only) continue;
+    if (only === undefined) only = list;
+    else lists = (lists ?? new Set([only])).add(list);
+  }
+  const conditions = lists === undefined ? eachOnce(only ?? NONE_OF_THEM) : once([...lists].flat());
   CONDITIONS.set(text, conditions);
+  return conditions;
+}
+
+/** The conditions of a list, each once. */
+function eachOnce(list: readonly Condition[]): readonly Condition[] {
+  const conditions = EACH_ONCE.get(list) ?? once(list);
+  EACH_ONCE.set(list, conditions);
   return conditions;
 }
 
@@ -2776,26 +2847,27 @@ export function under(texts: Texts, conditions: readonly Condition[]): Texts {
     return known;
   };
   // A piece is made under what is added here, whatever it was not made under before (`Piece.apart`).
-  let added: ReadonlySet<string> | undefined;
+  const isAdded = isAmong(conditions);
   const others = new Map<readonly Condition[], readonly Condition[]>();
   const stillApart = (apart: readonly Condition[]): readonly Condition[] => {
-    added ??= new Set(conditions.map(conditionKey));
-    const keys = added;
-    const known = others.get(apart) ?? apart.filter((one) => !keys.has(conditionKey(one)));
+    const known = others.get(apart) ?? apart.filter((one) => !isAdded(one));
     others.set(apart, known);
     return known.length === apart.length ? apart : known;
   };
-  return texts.map((text) =>
-    settled(
-      text.map((piece) =>
-        writtenAs(piece, {
-          ...piece,
-          under: withBoth(piece.under),
-          ...(piece.apart === undefined ? {} : { apart: stillApart(piece.apart) }),
-        }),
-      ),
-    ),
-  );
+  // The texts of a value mostly share their pieces, and share them still.
+  const made = new Map<Piece, Piece>();
+  const ofBoth = (piece: Piece): Piece => {
+    const known = made.get(piece);
+    if (known !== undefined) return known;
+    const copy = writtenAs(piece, {
+      ...piece,
+      under: withBoth(piece.under),
+      ...(piece.apart === undefined ? {} : { apart: stillApart(piece.apart) }),
+    });
+    made.set(piece, copy);
+    return copy;
+  };
+  return texts.map((text) => settled(text.map(ofBoth)));
 }
 
 /**
@@ -2838,7 +2910,7 @@ function settledAs(text: Text, conditions: readonly (readonly Condition[])[]): T
 /** A part that the code left out. */
 function turnedOff(piece: Piece): Piece {
   const { only, ...rest } = piece;
-  return only === undefined && piece.off === true ? piece : { ...rest, off: true };
+  return only === undefined && piece.off === true ? piece : writtenAs(piece, { ...rest, off: true });
 }
 
 /**
@@ -2858,9 +2930,9 @@ function withoutEmpty(text: Text, isEmpty: (piece: Piece, index: number) => bool
 const lower = (text: string): string => text.toLowerCase();
 
 /** The conditions of the texts that were asked about: a text is read again in each pair it is part of. */
-const CONDITIONS = new WeakMap<Text, readonly Condition[]>();
+const CONDITIONS = notesOn<Text, readonly Condition[]>();
 /** The conditions of lists of them, each once. */
-const EACH_ONCE = new WeakMap<readonly Condition[], readonly Condition[]>();
+const EACH_ONCE = notesOn<readonly Condition[], readonly Condition[]>();
 const NONE_OF_THEM: readonly Condition[] = [];
 
 interface Among {
@@ -2869,7 +2941,7 @@ interface Among {
 }
 
 /** The values of the conditions that were asked about, by the list that holds them. */
-const AMONG = new WeakMap<readonly string[], Among>();
+const AMONG = notesOn<readonly string[], Among>();
 
 /**
  * The values of a condition, as they are and in lower case. A condition on a variable that holds a record names the
@@ -2900,7 +2972,7 @@ interface Sorted {
 }
 
 /** The conditions of the texts that were put together, by what each is on: a text is put together with many others. */
-const SORTED = new WeakMap<readonly Condition[], Sorted>();
+const SORTED = notesOn<readonly Condition[], Sorted>();
 
 function sortedOut(conditions: readonly Condition[]): Sorted {
   const known = SORTED.get(conditions);
@@ -3196,7 +3268,7 @@ const WRITTEN: Telling = { keyOf: textKey, formOf };
  * are read with them, and for no others.
  */
 class Numbered implements Telling {
-  /** The number of each piece that differs, by what `textKey` writes of it. */
+  /** The number of each piece that differs, by what is written of it (`coreKey`), and of each way to leave it out. */
   private readonly numbers = new Map<string, number>();
   /** The number of each piece that was read, without its conditions. */
   private readonly pieces = new Map<Piece, number>();
@@ -3214,7 +3286,8 @@ class Numbered implements Telling {
   private pieceOf(piece: Piece): number {
     const known = this.pieces.get(piece);
     if (known !== undefined) return known;
-    const number = this.numberOf(pieceKey(piece));
+    const [core, left] = [this.numberOf(coreKey(piece)), leftKey(piece)];
+    const number = left === '' ? core : this.numberOf(`${String(core)} ${String(this.numberOf(left))}`);
     this.pieces.set(piece, number);
     return number;
   }
@@ -3233,23 +3306,44 @@ class Numbered implements Telling {
     text.some(isHeld) ? formBy(text, (piece) => (isHeld(piece) ? this.placeOf(piece) : this.pieceOf(piece))) : key;
 }
 
-/** What tells the pieces apart that were read, whatever the conditions they are made under. */
-const PIECE_KEYS = new WeakMap<Piece, string>();
+/**
+ * What tells the pieces apart that were read, whatever the conditions they are made under and whether the code can leave
+ * them out: the texts of a value are made of the same pieces for the most part, under other conditions.
+ */
+const CORE_KEYS = notesOn<Piece, string>();
 
-/** A copy of a piece that differs from it only in its conditions: what was written of the piece holds of it as well. */
+/**
+ * A copy of a piece that differs from it only in its conditions and in whether the code can leave it out: what was
+ * written of the piece holds of it as well.
+ */
 function writtenAs(piece: Piece, copy: Piece): Piece {
-  const key = PIECE_KEYS.get(piece);
-  if (key !== undefined) PIECE_KEYS.set(copy, key);
+  const key = CORE_KEYS.get(piece);
+  if (key !== undefined) CORE_KEYS.set(copy, key);
   return copy;
 }
 
-function pieceKey(piece: Piece): string {
-  const known = PIECE_KEYS.get(piece);
+/** What tells a piece apart, whatever the conditions it is made under and whether the code can leave it out. */
+function coreKey(piece: Piece): string {
+  const known = CORE_KEYS.get(piece);
   if (known !== undefined) return known;
-  const key = JSON.stringify(unconditioned(piece));
-  PIECE_KEYS.set(piece, key);
+  const key = JSON.stringify(inWhole(unconditioned(piece)));
+  CORE_KEYS.set(piece, key);
   return key;
 }
+
+/** What was written of the conditions of a part that the code can leave out: the pieces of one part share the list. */
+const PART_LISTS = notesOn<readonly Condition[], string>();
+
+/** What tells apart whether the code can leave a piece out, and under which conditions it makes it. */
+function leftKey({ only, off }: Piece): string {
+  if (only === undefined) return off === true ? 'off' : '';
+  const known = PART_LISTS.get(only) ?? `[${only.map(conditionKey).join(',')}]`;
+  PART_LISTS.set(only, known);
+  return off === true ? `${known}off` : known;
+}
+
+/** What tells a piece apart, whatever the conditions it is made under. */
+const pieceKey = (piece: Piece): string => `${coreKey(piece)}${leftKey(piece)}`;
 
 /** What tells `count` texts of a value apart. */
 const tellingOf = (count: number): Telling => (count > MOST_TEXTS ? new Numbered() : WRITTEN);
@@ -3261,9 +3355,9 @@ const tellingOf = (count: number): Telling => (count > MOST_TEXTS ? new Numbered
  * the same way, of what one record or another holds.
  */
 export function distinct(texts: readonly Text[]): Texts {
-  if (TOLD_APART.has(texts)) return texts;
+  if (TOLD_APART.get(texts) === true) return texts;
   const told = toldApart(texts);
-  TOLD_APART.add(told);
+  TOLD_APART.set(told, true);
   return told;
 }
 
@@ -3273,7 +3367,7 @@ export function distinct(texts: readonly Text[]): Texts {
  */
 function cutShort(texts: readonly Text[]): Texts {
   const told = toldApart(texts, true);
-  TOLD_APART.add(told);
+  TOLD_APART.set(told, true);
   return told;
 }
 
@@ -3282,7 +3376,7 @@ function cutShort(texts: readonly Text[]): Texts {
  * value of many apart reads each of them: a value that was told apart is not read again (decision record 0220).
  * Nothing changes a value once it is made.
  */
-const TOLD_APART = new WeakSet<Texts>();
+const TOLD_APART = notesOn<Texts, true>();
 
 /** The texts of a value with the form of each, and how many texts are of each form, in the order of the texts. */
 interface Formed {
@@ -3314,7 +3408,8 @@ const isSamePiece = (one: Piece, other: Piece): boolean =>
     (one.k !== 'chars' || other.k !== 'chars' || one.text === other.text) &&
     one.at?.line === other.at?.line &&
     one.at?.column === other.at?.column &&
-    pieceKey(one) === pieceKey(other));
+    leftKey(one) === leftKey(other) &&
+    coreKey(one) === coreKey(other));
 
 /** Whether two texts are the same, whatever the conditions they are made under (`textKey`). */
 function isSameText(one: Text, other: Text): boolean {
@@ -3332,11 +3427,12 @@ function isSameText(one: Text, other: Text): boolean {
  */
 function fewApart(texts: readonly Text[]): Texts {
   const kept: Text[] = [];
+  const both = new EitherWay();
   for (const text of texts) {
     const at = kept.findIndex((other) => isSameText(other, text));
     const known = kept[at];
     if (known === undefined) kept.push(text);
-    else if (known !== text) kept[at] = eitherWay(known, text);
+    else if (known !== text) kept[at] = both.of(known, text);
   }
   return kept;
 }
@@ -3350,12 +3446,13 @@ function toldApart(all: readonly Text[], cut = false): Texts {
   const { keyOf: keyIn, formOf: formIn } = tellingOf(texts.length);
   const others = keyIn(OTHERS);
   const seen = new Map<string, Text>();
+  const both = new EitherWay();
   for (const text of texts) {
     const key = keyIn(text);
     const known = seen.get(key);
     // A text that two ways make is made where either is: it keeps the conditions both have (decision record 0170).
     if (known === undefined) seen.set(key, text);
-    else if (known !== text) seen.set(key, eitherWay(known, text));
+    else if (known !== text) seen.set(key, both.of(known, text));
   }
   // A value of more pieces than are followed is cut too.
   const whole = !cut && !longerThan(seen.values(), MOST_PIECES);
@@ -3445,17 +3542,27 @@ function folded(texts: readonly Text[]): readonly Text[] {
     numbers.set(key, number);
     return number;
   };
+  // The texts share most of their pieces: what was read of one holds wherever it stands.
+  const read = new Map<Piece, { readonly joins: string | undefined; readonly number: number }>();
+  const readOf = (piece: Piece): { readonly joins: string | undefined; readonly number: number } => {
+    const known = read.get(piece);
+    if (known !== undefined) return known;
+    const { joins, key } = partKey(piece);
+    const made = { joins, number: joins === undefined ? numberOf(key) : -1 };
+    read.set(piece, made);
+    return made;
+  };
   const numbersOf = (text: Text): readonly number[] => {
     const made: number[] = [];
     // What a word alone puts beside is what follows it: `', '` before one name is another piece than before another.
     let after = -1;
     for (const piece of text.toReversed()) {
-      const { joins, key } = partKey(piece);
+      const { joins, number } = readOf(piece);
       if (joins !== undefined) {
         made.push(numberOf(`${joins} ${String(after)}`));
         continue;
       }
-      after = numberOf(key);
+      after = number;
       made.push(after);
     }
     return made.reverse();
@@ -3463,22 +3570,33 @@ function folded(texts: readonly Text[]): readonly Text[] {
   const numbered = texts.map(numbersOf);
   const times = new Map<number, number>();
   for (const own of numbered) for (const number of new Set(own)) times.set(number, (times.get(number) ?? 0) + 1);
-  const all = texts.map((text, place) => {
+  const all = texts.map((text, place): Foldable => {
     const own = numbered[place] ?? [];
     // What not every text holds tells most of them apart, and is little of each.
     const apart = new Set(own.filter((number) => (times.get(number) ?? 0) < texts.length));
-    return { text, place, numbers: own, apart, isAlone: text.some(isMark) };
+    const isAlone = text.some(isMark);
+    return { text, place, numbers: own, apart, isAlone, kept: text, conditions: conditionsOf(text) };
   });
-  const kept: typeof all = [];
+  const kept: Foldable[] = [];
+  /** The first of the texts that are kept which holds another one as some of its parts. */
+  const holderOf = (one: Foldable): { index: number; other: Foldable; found: Found } | undefined => {
+    if (one.isAlone) return undefined;
+    for (const [index, other] of kept.entries()) {
+      const found = other.isAlone || !isWithin(one.apart, other.apart) ? undefined : partsWithin(other, one);
+      if (found !== undefined) return { index, other, found };
+    }
+    return undefined;
+  };
   for (const one of [...all].sort((a, b) => b.text.length - a.text.length || a.place - b.place)) {
-    const index = one.isAlone
-      ? -1
-      : kept.findIndex((other) => !other.isAlone && isWithin(one.apart, other.apart) && holdsAsParts(other, one));
-    const other = kept[index];
-    if (other === undefined) kept.push(one);
-    else kept[index] = { ...other, text: foldedInto(other, one), place: Math.min(one.place, other.place) };
+    const holder = holderOf(one);
+    if (holder === undefined) {
+      kept.push(one);
+      continue;
+    }
+    const { index, other, found } = holder;
+    kept[index] = { ...other, ...foldedInto(other, one, found), place: Math.min(one.place, other.place) };
   }
-  return kept.sort((a, b) => a.place - b.place).map(({ text }) => text);
+  return kept.sort((a, b) => a.place - b.place).map(textOfFolded);
 }
 
 /** What tells a part of a text apart, whether or not the code can leave it out, and what it joins where it does no more. */
@@ -3488,13 +3606,13 @@ interface PartKey {
 }
 
 /** The keys of the pieces that were read: the texts of a value are made of the same pieces for the most part. */
-const PART_KEYS = new WeakMap<Piece, PartKey>();
+const PART_KEYS = notesOn<Piece, PartKey>();
 
 function partKey(piece: Piece): PartKey {
   const known = PART_KEYS.get(piece);
   if (known !== undefined) return known;
   const word = wordOf(piece);
-  const key = word === undefined ? JSON.stringify(inWhole(unconditioned(piece))) : `${word.joins} ${word.rest}`;
+  const key = word === undefined ? coreKey(piece) : `${word.joins} ${word.rest}`;
   const made = { joins: word?.rest === '' ? word.joins : undefined, key };
   PART_KEYS.set(piece, made);
   return made;
@@ -3534,19 +3652,30 @@ export function outsideBrackets(chars: string): string {
   return left;
 }
 
+/** What stands inside of a bracket that is not closed, or before the first one (`Outside`). */
+interface Within {
+  chars: string;
+  /** The last characters up to here, with those before the bracket, and one space for the white space behind them. */
+  end: string;
+}
+
+/** The longest of the words that `STARTS_A_PART` asks for, and the character before it. */
+const LAST_WORD = 7;
+
 /**
  * The characters of a text up to a place of it, without what stands in brackets (`outsideBrackets`) and in the literals
  * of a query, as they are added one after another: a text of many names asks for them at each comma.
  */
 class Outside {
-  /** What stands before the last literal that is not closed, and that literal. */
-  private left = '';
+  /** What stands before the last literal that is not closed: one more for each bracket that is open there. */
+  private readonly open: Within[] = [{ chars: '', end: '' }];
+  /** That literal. */
   private literal = '';
 
   add(chars: string): void {
     // Most of what is added is a name or a comma.
     if (this.literal === '' && !/['()]/.test(chars)) {
-      this.left += chars;
+      this.write(chars);
       return;
     }
     const all = `${this.literal}${chars}`;
@@ -3554,17 +3683,45 @@ class Outside {
     const open = all.indexOf("'", closed === undefined ? 0 : closed.index + closed[0].length);
     const end = open < 0 ? all.length : open;
     this.literal = all.slice(end);
-    let more = outsideBrackets(all.slice(0, end).replace(QUOTED, "''"));
-    // A bracket that closes here closes the last one that is open before.
-    for (let at = this.left.lastIndexOf('('); at >= 0 && more.includes(')'); at = this.left.lastIndexOf('(')) {
-      more = outsideBrackets(`${this.left.slice(at)}${more}`);
-      this.left = this.left.slice(0, at);
+    for (const [one] of all
+      .slice(0, end)
+      .replace(QUOTED, "''")
+      .matchAll(/[()]|[^()]+/g)) {
+      if (one === '(') this.open.push({ chars: '', end: `${this.within.end}(` });
+      // A bracket that closes here closes the last one that is open before.
+      else if (one !== ')' || this.open.length === 1) this.write(one);
+      else {
+        this.open.pop();
+        this.write(' ');
+      }
     }
-    this.left += more;
+  }
+
+  private get within(): Within {
+    return this.open.at(-1) ?? { chars: '', end: '' };
+  }
+
+  private write(chars: string): void {
+    const { within } = this;
+    within.chars += chars;
+    const some = chars.trimEnd();
+    if (some !== '') within.end = `${within.end}${some.slice(-LAST_WORD)}`.slice(-LAST_WORD);
+    if (some !== chars && !within.end.endsWith(' ')) within.end += ' ';
   }
 
   get chars(): string {
-    return this.literal === '' ? this.left : outsideBrackets(`${this.left}${this.literal}`);
+    const left = this.open.map(({ chars }) => chars).join('(');
+    return this.literal === '' ? left : outsideBrackets(`${left}${this.literal}`);
+  }
+
+  /** The last characters, without the white space behind them. */
+  get end(): string {
+    return (this.literal === '' ? this.within.end : this.chars).trimEnd().slice(-LAST_WORD);
+  }
+
+  /** Whether a bracket is open. */
+  get isOpen(): boolean {
+    return this.literal === '' ? this.open.length > 1 : this.chars.includes('(');
   }
 }
 
@@ -3583,13 +3740,11 @@ export function joinedRight(text: Text): Text {
   const before = new Outside();
   /** What stands for the word of a piece, and `undefined` where it is right. */
   const insteadOf = (word: Word['word']): string | undefined => {
-    const outside = before.chars;
-    // The longest of the words, and the character before it.
-    if (word !== 'where' && STARTS_A_PART.test(outside.trimEnd().slice(-7))) return '';
-    if (word === ',') return undefined;
-    const [, from] = /\bfrom\b([\s\S]*)$/i.exec(outside) ?? [];
+    if (word !== 'where' && STARTS_A_PART.test(before.end)) return '';
+    if (word === ',' || before.isOpen) return undefined;
+    const [, from] = /\bfrom\b([\s\S]*)$/i.exec(before.chars) ?? [];
     const has = /\bwhere\b/i.test(from ?? '');
-    if (outside.includes('(') || from === undefined || has !== (word === 'where')) return undefined;
+    if (from === undefined || has !== (word === 'where')) return undefined;
     if (has) return ' AND ';
     return from.includes(UNKNOWN) ? undefined : ' WHERE ';
   };
@@ -3607,7 +3762,7 @@ export function joinedRight(text: Text): Text {
         ];
       }
     }
-    for (const { k, ...rest } of one) before.add(k === 'chars' && 'text' in rest ? rest.text : UNKNOWN);
+    for (const added of one) before.add(added.k === 'chars' ? added.text : UNKNOWN);
     made.push(...one);
   }
   return isChanged ? made : text;
@@ -3618,47 +3773,73 @@ const isMark = (piece: Piece): boolean =>
   piece.k === 'hole' &&
   (piece.others === true || piece.fewer === true || piece.own === true || piece.trims !== undefined);
 
+/** What a piece is made under, and whether the code can leave it out. */
+type Kept = Part & Pick<Piece, 'under' | 'apart'>;
+
 /** A text with a number for each of its pieces, whatever the conditions on it are. */
 interface Numbers {
   readonly text: Text;
   readonly numbers: readonly number[];
+  /** What each piece keeps: of a text that stands for others as well, no longer what the piece itself says. */
+  readonly kept: readonly Kept[];
+  /** The conditions that the text is made under (`conditionsOf`). */
+  readonly conditions: readonly Condition[];
 }
 
+/** A text that can go with another one, or can hold others (`folded`). */
+interface Foldable extends Numbers {
+  /** Its number among the texts of the value, or that of the first of those it stands for. */
+  readonly place: number;
+  /** The numbers of its pieces that not every text of the value has. */
+  readonly apart: ReadonlySet<number>;
+  /** Whether it goes with no other and holds none (`isMark`). */
+  readonly isAlone: boolean;
+}
+
+/** A text with what its pieces keep: texts that go with one another are put together once all of them are found. */
+const textOfFolded = ({ text, kept }: Numbers): Text =>
+  kept === text
+    ? text
+    : text.map((piece, index) => writtenAs(piece, { ...inWhole(unconditioned(piece)), ...kept[index] }));
+
+/** By the number of each piece of a text, which piece of another one it is. */
+type Found = readonly (Piece | undefined)[];
+
 /** Which pieces of a text those of another are, one after the other, or `undefined` where it does not hold them all. */
-function piecesOf(all: Numbers, some: Numbers): ReadonlyMap<number, Piece> | undefined {
-  const found = new Map<number, Piece>();
+function piecesOf(all: Numbers, some: Numbers): Found | undefined {
+  const found = new Array<Piece | undefined>(all.numbers.length).fill(undefined);
   let from = 0;
-  for (const [index, number] of some.numbers.entries()) {
-    const at = all.numbers.indexOf(number, from);
+  for (let index = 0; index < some.numbers.length; index += 1) {
+    const at = all.numbers.indexOf(some.numbers[index] ?? -1, from);
     const piece = some.text[index];
     if (at === -1 || piece === undefined) return undefined;
-    found.set(at, piece);
+    found[at] = piece;
     from = at + 1;
   }
   return found;
 }
 
-/** Whether a text is another one without parts that can be left out of it. */
-function holdsAsParts(all: Numbers, some: Numbers): boolean {
-  if (some.numbers.length > all.numbers.length) return false;
+/** Which pieces of a text another one has, where that is the text without parts that can be left out of it. */
+function partsWithin(all: Numbers, some: Numbers): Found | undefined {
+  if (some.numbers.length > all.numbers.length) return undefined;
   const found = piecesOf(all, some);
-  if (found === undefined) return false;
+  if (found === undefined) return undefined;
   let before = '';
   let part = '';
   let isIn = false;
   for (const [index, piece] of all.text.entries()) {
     const chars = piece.k === 'chars' ? piece.text : isItem(piece) ? '\n' : UNKNOWN;
-    if (!found.has(index)) {
+    if (found[index] === undefined) {
       part += chars;
       isIn = true;
       continue;
     }
     if (chars === '') continue;
-    if (isIn && !isPart(part, before, chars)) return false;
+    if (isIn && !isPart(part, before, chars)) return undefined;
     before += isIn ? part + chars : chars;
     [part, isIn] = ['', false];
   }
-  return !isIn || isPart(part, before, '');
+  return !isIn || isPart(part, before, '') ? found : undefined;
 }
 
 /** Which parts of a text can be left out (`Part.only`), in the order in which they stand in it. */
@@ -3712,8 +3893,8 @@ function eachInBrackets(text: Text, take: (piece: Piece, open: readonly Piece[])
 
 /** The parts that are made wherever another is, as those that the code adds in the same way of an `if` or around it. */
 export function madeWith<T extends readonly Condition[]>(parts: readonly T[], other: readonly Condition[]): T[] {
-  const all = new Set(other.map(conditionKey));
-  return parts.filter((part) => part.length > 0 && part.every((condition) => all.has(conditionKey(condition))));
+  const isOfOther = isAmong(other);
+  return parts.filter((part) => part.length > 0 && part.every(isOfOther));
 }
 
 /**
@@ -3750,7 +3931,7 @@ export function withParts(text: Text, parts: readonly (readonly Condition[])[]):
  * each piece that was asked, and the last number given: no two looks ever have one number.
  */
 const LOOKS = new Map<string, number>();
-const LOOK_OF = new WeakMap<Piece, number>();
+const LOOK_OF = notesOn<Piece, number>();
 const MOST_LOOKS = 65_536;
 let lastLook = 0;
 /** A name of a custom field or object, or one with a capital in it, as `CreatedDate`, unless it is a word of a query. */
@@ -3837,94 +4018,121 @@ const QUOTED = /'(?:[^'\\]|\\[\s\S])*'/g;
  * A text that stands for another as well, which lacks parts of it: each piece is made where either text has it, and the
  * text wherever either is made.
  */
-function foldedInto(all: Numbers, some: Numbers): Text {
-  const found = piecesOf(all, some) ?? new Map<number, Piece>();
-  const [mine, theirs] = [conditionsOf(all.text), conditionsOf(some.text)];
+function foldedInto(all: Numbers, some: Numbers, found: Found): Pick<Numbers, 'kept' | 'conditions'> {
+  const [mine, theirs] = [all.conditions, some.conditions];
   const both = eitherConditions(mine, theirs);
-  const shared = new Set(both.map(conditionKey));
-  const lists = new Map<readonly Condition[], number>();
-  const listOf = (only: readonly Condition[] | undefined): number => {
-    if (only === undefined) return -1;
-    lists.set(only, lists.get(only) ?? lists.size);
-    return lists.get(only) ?? -1;
+  const isShared = isAmong(both);
+  const parts: { readonly of: PartOfBoth; readonly part: Part }[] = [];
+  /** What is left of whether the code can leave a piece out: the pieces of one part have the same. */
+  const partFor = (of: PartOfBoth): Part => {
+    const known = parts.find(
+      ({ of: one }) =>
+        one.isIn === of.isIn &&
+        one.only === of.only &&
+        one.isInOther === of.isInOther &&
+        one.ofOther === of.ofOther &&
+        one.run === of.run,
+    );
+    if (known !== undefined) return known.part;
+    const { isIn, only, isInOther, ofOther } = of;
+    let part: Part;
+    if (isIn && only === undefined && isInOther && ofOther === undefined) part = {};
+    else if (!isIn && !isInOther) part = { off: true };
+    else {
+      const [own, others] = [
+        [...mine, ...(only ?? [])],
+        [...theirs, ...(ofOther ?? [])],
+      ];
+      const made = isIn && isInOther ? eitherConditions(own, others) : isIn ? own : others;
+      part = { only: once(made).filter((condition) => !isShared(condition)) };
+    }
+    parts.push({ of, part });
+    return part;
   };
-  const parts = new Map<string, Part>();
   // A condition that neither text has is one that says of a parameter or a variable what either text says of it.
-  const had = new Set([...mine, ...theirs].map(conditionKey));
-  const seen = new Map<unknown, number>();
-  const numberOf = (list: unknown): number => {
-    seen.set(list, seen.get(list) ?? seen.size);
-    return seen.get(list) ?? -1;
-  };
-  const known = new Map<string, readonly Condition[]>();
+  const isHad = isAmong([...mine, ...theirs]);
   /**
    * The conditions of the text and of the part of a piece that the piece is not made under in either text
-   * (`Piece.apart`): the text keeps those of all its pieces in one list.
+   * (`Piece.apart`).
    */
-  const notOf = (piece: Piece, other: Piece | undefined, only: Part['only']): readonly Condition[] => {
-    const key = [piece.under, piece.only, piece.apart, other?.under, other?.only, other?.apart, only]
-      .map(numberOf)
-      .join(' ');
-    const found = known.get(key);
-    if (found !== undefined) return found;
+  const notOf = (piece: Kept, other: Kept | undefined, only: Part['only']): readonly Condition[] => {
     const own = [...ownOf(piece, true), ...(other === undefined ? [] : ownOf(other, true))];
-    const [keys, subjects] = [new Set(own.map(conditionKey)), new Set(own.map(subjectOf))];
-    const isOwn = (condition: Condition): boolean => {
-      const one = conditionKey(condition);
-      return keys.has(one) || (!had.has(one) && subjects.has(subjectOf(condition)));
-    };
-    const made = once([...both, ...(only ?? [])]).filter((condition) => !isOwn(condition));
-    known.set(key, made);
-    return made;
+    const isOfOwn = isAmong(own);
+    const isOwn = (condition: Condition): boolean =>
+      isOfOwn(condition) || (!isHad(condition) && own.some((one) => isOnSame(one, condition)));
+    return once([...both, ...(only ?? [])]).filter((condition) => !isOwn(condition));
   };
+  // The pieces of a part mostly keep the same in either text, and then do in the one made of both: that is one object.
+  const made = new Map<
+    readonly Condition[] | undefined,
+    { piece: Kept; other: Kept | undefined; run: number; kept: Kept }[]
+  >();
   // How many pieces that both texts have stand before a piece: what stands between two of them is one part.
   let before = 0;
-  return all.text.map((piece, index) => {
-    const other = found.get(index);
+  const kept = all.kept.map((piece, index): Kept => {
+    const other = found[index];
     if (other !== undefined) before += 1;
     const { only, off } = piece;
     // A piece that is off in one of the texts is in the other alone.
     const isIn = off !== true;
     const isInOther = other !== undefined && other.off !== true;
-    const isPlain = isIn && only === undefined;
-    const isPlainInOther = isInOther && other.only === undefined;
-    const run = isPlain && !isInOther ? before : -1;
-    const key = [isIn, listOf(only), isInOther, listOf(other?.only), run].join(' ');
-    let part = parts.get(key);
-    if (part === undefined) {
-      const own = [...mine, ...(only ?? [])];
-      const others = [...theirs, ...(other?.only ?? [])];
-      const made = isIn && isInOther ? eitherConditions(own, others) : isIn ? own : others;
-      if (isPlain && isPlainInOther) part = {};
-      else if (!isIn && !isInOther) part = { off: true };
-      else part = { only: once(made).filter((condition) => !shared.has(conditionKey(condition))) };
-      parts.set(key, part);
-    }
-    const made = { ...inWhole(unconditioned(piece)), ...(both.length === 0 ? {} : { under: both }), ...part };
+    const run = isIn && only === undefined && !isInOther ? before : -1;
+    const alike = made.get(piece.under) ?? [];
+    const known = alike.find((one) => one.run === run && isKeptAs(one.piece, piece) && isKeptAs(one.other, other));
+    if (known !== undefined) return known.kept;
+    const part = partFor({ isIn, only, isInOther, ofOther: other?.only, run });
     const apart = notOf(piece, other, part.only);
-    return apart.length === 0 ? made : { ...made, apart };
+    const ofBoth = {
+      ...(both.length === 0 ? {} : { under: both }),
+      ...part,
+      ...(apart.length === 0 ? {} : { apart }),
+    };
+    alike.push({ piece, other, run, kept: ofBoth });
+    made.set(piece.under, alike);
+    return ofBoth;
   });
+  return { kept, conditions: eachOnce(both) };
 }
+
+/** Of a piece of a text that holds another one, whether either has it, and the conditions of the part it stands in. */
+interface PartOfBoth {
+  readonly isIn: boolean;
+  readonly only: Part['only'];
+  readonly isInOther: boolean;
+  readonly ofOther: Part['only'];
+  /** Which part that only one of the texts has the piece is of, and -1 for any other piece. */
+  readonly run: number;
+}
+
+/** Whether two pieces keep the same: the pieces of a text share the lists of their conditions. */
+const isKeptAs = (one: Kept | undefined, other: Kept | undefined): boolean =>
+  one === other ||
+  (one !== undefined &&
+    other !== undefined &&
+    one.under === other.under &&
+    one.only === other.only &&
+    one.off === other.off &&
+    one.apart === other.apart);
 
 /**
  * What a piece is made under by itself: its conditions, but those that are of other pieces of a text that stands for
  * others (`Piece.apart`). Of a part of such a text, what its part alone is made under counts as well.
  */
-function ownOf(piece: Piece, ofPart = piece.apart !== undefined): readonly Condition[] {
+function ownOf(piece: Kept, ofPart = piece.apart !== undefined): readonly Condition[] {
   const { under: conditions = [], only = [], apart } = piece;
   if (!ofPart) return conditions;
   const all = [...conditions, ...only];
   if (apart === undefined) return all;
-  const others = apartKeys(apart);
-  return all.filter((condition) => !others.has(conditionKey(condition)));
+  const isApart = apartOf(apart);
+  return all.filter((condition) => !isApart(condition));
 }
 
-/** The keys of the conditions that a piece is not made under (`Piece.apart`): the pieces of a text share the list. */
-const APART_KEYS = new WeakMap<readonly Condition[], ReadonlySet<string>>();
+/** What says whether a piece is not made under a condition (`Piece.apart`): the pieces of a text share the list. */
+const APART = notesOn<readonly Condition[], (condition: Condition) => boolean>();
 
-function apartKeys(apart: readonly Condition[]): ReadonlySet<string> {
-  const known = APART_KEYS.get(apart) ?? new Set(apart.map(conditionKey));
-  APART_KEYS.set(apart, known);
+function apartOf(apart: readonly Condition[]): (condition: Condition) => boolean {
+  const known = APART.get(apart) ?? isAmong(apart);
+  APART.set(apart, known);
   return known;
 }
 
@@ -4062,7 +4270,7 @@ export function pairOf(pair: Text): readonly [Text, Text] {
 
 /** Texts that are known to differ, and to be of no more forms and no more of a form than are followed. */
 function alike(texts: readonly Text[]): Texts {
-  TOLD_APART.add(texts);
+  TOLD_APART.set(texts, true);
   return texts;
 }
 
@@ -4145,7 +4353,7 @@ interface Side {
 }
 
 /** The values that were read so. Nothing changes a value once it is made. */
-const SIDES = new WeakMap<Texts, Side>();
+const SIDES = notesOn<Texts, Side>();
 
 function sideOf(texts: Texts): Side {
   const known = SIDES.get(texts);
@@ -4404,11 +4612,11 @@ function textWithout(text: Text, own: (condition: Condition) => boolean): Text {
     if (piece.under?.some(own) !== true && piece.only?.some(own) !== true) return piece;
     const { under: conditions = [], only, ...rest } = piece;
     const kept = left(conditions);
-    return {
+    return writtenAs(piece, {
       ...rest,
       ...(kept.length === 0 ? {} : { under: kept }),
       ...(only === undefined ? {} : { only: left(only) }),
-    };
+    });
   });
 }
 
@@ -4416,7 +4624,7 @@ function textWithout(text: Text, own: (condition: Condition) => boolean): Text {
 export function either(all: readonly Texts[]): Texts {
   const [first] = all;
   // A value that every way leaves as it was is that value: it is not told apart again (decision record 0220).
-  if (first !== undefined && TOLD_APART.has(first) && all.every((one) => one === first)) return first;
+  if (first !== undefined && TOLD_APART.get(first) === true && all.every((one) => one === first)) return first;
   return distinct(all.flat());
 }
 
@@ -4694,10 +4902,21 @@ function usedWith(
   const inPart = (fill: Texts, only: readonly Condition[]): Texts => {
     const known = inParts.get(fill)?.get(only);
     if (known !== undefined) return known;
-    const made = fill.map((one) => one.map((piece) => ({ ...piece, only })));
+    const made = fill.map((one) => one.map((piece) => writtenAs(piece, { ...piece, only })));
     inParts.set(fill, (inParts.get(fill) ?? new Map<readonly Condition[], Texts>()).set(only, made));
     return made;
   };
+  // They share their pieces as well, which the text at the call shares still.
+  const ofCalls = new Map<Piece, Map<Part, Piece>>();
+  const ofCall = (piece: Piece, part: Part): Piece => {
+    if (piece.only === undefined) return piece;
+    const known = ofCalls.get(piece)?.get(part);
+    if (known !== undefined) return known;
+    const made = writtenAs(piece, { ...inWhole(piece), ...part });
+    ofCalls.set(piece, (ofCalls.get(piece) ?? new Map<Part, Piece>()).set(part, made));
+    return made;
+  };
+  const moved = new Map<Piece, Piece>();
   /** What the call makes of a text: nothing where it cannot make the text. */
   const useOf = (text: Text): readonly Use[] => {
     const conditions = onParameters(text);
@@ -4742,6 +4961,7 @@ function usedWith(
             one,
             one.map((part) => fillAt(part) ?? undefined),
             at,
+            moved,
           ),
         );
       const { entry } = piece;
@@ -4787,9 +5007,7 @@ function usedWith(
       if (part.off === true) return [holeText(at, 'text').map((one) => ({ ...one, ...part }))];
       return part.only === undefined ? fill : inPart(fill, part.only);
     });
-    const own = text.map((piece, index): Piece => {
-      return { ...inWhole(piece), ...partsIn[index] };
-    });
+    const own = text.map((piece, index) => ofCall(piece, partsIn[index] ?? {}));
     return [{ text: own, fills: filledAt, under: kept, makes }];
   };
   const uses = texts.flatMap(useOf);
@@ -4799,7 +5017,7 @@ function usedWith(
   };
   if (uses.reduce((count, use) => count + use.makes, 0) <= MOST_PAIRS) {
     for (const use of uses) {
-      add(use, filled(use.text, use.fills, at));
+      add(use, filled(use.text, use.fills, at, moved));
       if (all.full()) return cutShort(all.texts);
     }
     return distinct(all.texts);
@@ -4844,7 +5062,7 @@ function usedWith(
     if (all.full()) return cutShort(all.texts);
     if (of.reduce((count, use) => count + use.makes, 0) <= MOST_PAIRS) {
       for (const use of of) {
-        add(use, filled(use.text, use.fills, at));
+        add(use, filled(use.text, use.fills, at, moved));
         if (all.full()) return cutShort(all.texts);
       }
       continue;
@@ -4860,11 +5078,12 @@ function usedWith(
           use.text,
           less.map((one) => one?.texts),
           at,
+          moved,
         ),
       );
     }
     for (const stood of whole ? [] : useOf(standIn(of.map((use) => use.text))))
-      add(stood, filled(stood.text, stood.fills, at));
+      add(stood, filled(stood.text, stood.fills, at, moved));
   }
   return distinct(all.texts);
 }
@@ -4882,9 +5101,9 @@ interface Use {
 
 /**
  * A text of a method as the member that uses it has it: every character stands at `at`, and where a parameter stands,
- * each text of `fills` for that piece.
+ * each text of `fills` for that piece. `movedAs` keeps what stands at `at` for a piece of the texts of the method.
  */
-function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Texts {
+function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos, movedAs: Map<Piece, Piece>): Texts {
   let made: Texts = [[]];
   // The list a parameter is, among the items of another list (`appendedAll`), gives its items there: it is no item.
   const isAmongItems = (index: number): boolean => {
@@ -4895,7 +5114,7 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
   let moving: Piece[] = [];
   const moveOn = (): void => {
     if (moving.length === 0) return;
-    const [behind, isTold] = [moving, TOLD_APART.has(made)];
+    const [behind, isTold] = [moving, TOLD_APART.get(made) === true];
     const longer = made.map((start) => [...start, ...behind]);
     made = isTold ? alike(longer) : longer;
     moving = [];
@@ -4908,6 +5127,11 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
       return;
     }
     if (isAmongItems(index + 1)) return;
+    const known = movedAs.get(piece);
+    if (known !== undefined) {
+      moving.push(known);
+      return;
+    }
     const moved: Piece =
       piece.k === 'chars'
         ? {
@@ -4922,6 +5146,7 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos): Tex
         : isItem(piece)
           ? { ...ITEM, ...partOf(piece) }
           : { k: 'hole', at, of: piece.of, ...(piece.fewer === true ? { fewer: true } : {}), ...partOf(piece) };
+    movedAs.set(piece, moved);
     moving.push(moved);
   });
   moveOn();
@@ -5164,16 +5389,6 @@ const placeIn = (piece: Extract<Piece, { k: 'chars' }>, index: number): Pos | un
     : piece.columns === undefined
       ? piece.at
       : { line: piece.at.line, column: piece.columns[index] ?? piece.at.column };
-
-/** The place of each character of a piece, which is asked for with every text that holds the piece (`composed`). */
-function placesIn(piece: Extract<Piece, { k: 'chars' }>): readonly (Pos | undefined)[] {
-  const known = PLACES_IN.get(piece);
-  if (known !== undefined) return known;
-  const made = Array.from({ length: piece.text.length }, (_, index) => placeIn(piece, index));
-  PLACES_IN.set(piece, made);
-  return made;
-}
-const PLACES_IN = new WeakMap<Piece, readonly (Pos | undefined)[]>();
 
 /** The characters from `start` to `end` of a piece of characters, with their places. */
 function slice(piece: Extract<Piece, { k: 'chars' }>, start: number, end = piece.text.length): Piece[] {
@@ -5966,16 +6181,15 @@ export function composed(text: Text): Composed {
   const write = (piece: Piece, index: number): void => {
     if (piece.k === 'chars' && !isNone(piece)) {
       for (const mark of piece.marks ?? []) marks.set(source.length + mark.index, mark);
-      const of = placesIn(piece);
       // Most pieces are a name or a comma, which open and end nothing.
       if (!braced && !/['{]/.test(piece.text)) {
-        for (const place of of) places.push(place);
+        for (let at = 0; at < piece.text.length; at += 1) places.push(placeIn(piece, at));
         source += piece.text.replace(/\s/g, ' ');
         return;
       }
       for (let at = 0; at < piece.text.length; at += 1) {
         const char = piece.text.charAt(at);
-        places.push(of[at]);
+        places.push(placeIn(piece, at));
         if (braced) {
           const closes = char === '}' && !escaping;
           escaping = !escaping && char === '\\';

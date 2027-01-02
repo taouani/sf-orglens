@@ -25,6 +25,7 @@ import {
   textKey,
   under,
 } from './apex-texts.ts';
+import { notesOn } from './noted.ts';
 
 /** What a text holds, as far as it tells whether other texts hold it too (`Held`). */
 interface Read {
@@ -58,7 +59,7 @@ interface Read {
   readonly canBe: boolean;
 }
 
-const READ = new WeakMap<Text, Read>();
+const READ = notesOn<Text, Read>();
 
 /**
  * Starts a part that is not known, which is of the word it stands in. A parameter is one of its own, and so are the list of
@@ -206,7 +207,7 @@ class Held {
   }
 }
 
-const HELD = new WeakMap<Texts, Held>();
+const HELD = notesOn<Texts, Held>();
 
 function heldIn(texts: Texts, isList: boolean): Held {
   const known = HELD.get(texts);
