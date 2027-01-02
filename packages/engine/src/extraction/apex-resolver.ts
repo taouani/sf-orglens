@@ -4055,11 +4055,11 @@ class Resolver implements ApexResolver {
     this.sayLeftOut(key);
     this.ctx = undefined;
     // Of a field that the member asks the object for first, the code says itself that the object can lack it.
-    const isAskedFor = ({ code, details }: AnalysisIssue): boolean =>
-      code === 'FIELD_NOT_DESCRIBED' &&
-      [details?.['object'], ''].some((object) =>
-        this.askedFor.has(askedName(String(object), String(details?.['name']))),
-      );
+    const isAskedFor = ({ code, details }: AnalysisIssue): boolean => {
+      const { object, name } = details ?? {};
+      if (code !== 'FIELD_NOT_DESCRIBED' || typeof object !== 'string' || typeof name !== 'string') return false;
+      return this.askedFor.has(askedName(object, name)) || this.askedFor.has(askedName('', name));
+    };
     const issues = this.issues.filter((one) => !isAskedFor(one));
     // A part of a text that is not known is kept beside a reference to its object, not beside another such part.
     for (const [id, one] of this.found) {
@@ -8096,7 +8096,7 @@ class Resolver implements ApexResolver {
       constructors.every(({ key }) => {
         const syntax = this.members.get(key)?.part.syntax;
         const body = syntax?.kind === 'method' ? syntax.member.body : undefined;
-        let returns = false;
+        let returns = false as boolean;
         eachStmt(body, ({ kind }) => (returns ||= kind === 'return'));
         return !returns && body?.kind === 'block' && body.stmts.some(isNamed);
       })

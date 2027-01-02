@@ -6074,12 +6074,12 @@ interface Behind {
   readonly rest: () => string;
 }
 
-/** What stands for a part that is not known in the rest of a text. */
-const GAP = '\u0000';
+/** What stands for a part that is not known in the rest of a text: a character that no code is written with. */
+const GAP = '\uE000';
 /** A part that is not known follows at once or after white space. */
-const GAP_NEXT = /^\s*\u0000/;
+const GAP_NEXT = /^\s*\uE000/;
 /** An operator that is not known follows, with its value, so that what stands before it is the field of a condition. */
-const COMPARISON_NEXT = /^\s+\u0000\s*(?:[':\d(]|(?:null|true|false)\b|\s\u0000)/i;
+const COMPARISON_NEXT = /^\s+\uE000\s*(?:[':\d(]|(?:null|true|false)\b|\s\uE000)/i;
 
 /**
  * What fills a part that is not known of a text of a query or a search, by what stands around it, and whether it
