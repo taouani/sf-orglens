@@ -6,15 +6,15 @@
   warnings, "all six, in this order", with the choices the author made in building it, which the maintainer can strike)
 - Changes: [0261](0261-an-object-is-read-with-what-the-code-that-makes-it-gives-it.md), in two limits that it names: a
   class that runs its query itself is read at each use, and an object of a static map is the one of its key;
-  [0259](0259-a-variable-of-a-class-holds-what-the-code-gives-it.md), in point 2: what a method that no code calls gives its
-  object is of no object that the code makes at a known place;
+  [0259](0259-a-variable-of-a-class-holds-what-the-code-gives-it.md), in point 2: what a method that no code calls gives
+  its object is of no object that the code makes at a known place;
   [0091](0091-the-resolver-of-apex-reads-texts-from-the-calls.md) and
-  [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md): a call reads again also what the method does with the
-  variables of its object, and says what the method does not know of them;
+  [0234](0234-a-call-says-of-a-query-what-the-method-does-not-say.md): a call reads again also what the method does with
+  the variables of its object, and says what the method does not know of them;
   [0219](0219-the-resolver-reads-a-list-of-texts-at-each-call.md): of several methods of one name, only those whose
   parameter can hold a list are asked what they do with one; and
-  [0255](0255-a-name-stays-with-the-query-that-the-code-puts-it-in.md): a part of a query that holds a list without a name is
-  left out, and a comma beside it
+  [0255](0255-a-name-stays-with-the-query-that-the-code-puts-it-in.md): a part of a query that holds a list without a
+  name is left out, and a comma beside it
 
 ## Context
 
@@ -39,12 +39,12 @@ new Spool('Swatch__c').add('Red__c').andAlso('Blue__c = 1').run();
 ```
 
 Record 0261 reads an object with what the code gives it in the member that makes it. But the query of such a class is in
-the class, and `run` was read once, with what every object of the class holds: the objects, the fields and the conditions
-of all uses, put together in any way, of which the first 16 forms were followed. Where the snapshot knew that an object
-has none of the name, the field was left to another object. Where two objects have a field of one name, or the forms were
-more than 16, the class was given references that no use makes, with warnings beside them. On a copy of the snapshots of
-a large org, with such a class at hundreds of places, this was the largest group of wrong references that the analysis
-made. A method such as `tally` above, that no use calls, was read so as well, and said the same once more.
+the class, and `run` was read once, with what every object of the class holds: the objects, the fields and the
+conditions of all uses, put together in any way, of which the first 16 forms were followed. Where the snapshot knew that
+an object has none of the name, the field was left to another object. Where two objects have a field of one name, or the
+forms were more than 16, the class was given references that no use makes, with warnings beside them. On a copy of the
+snapshots of a large org, with such a class used at many places, this was the largest group of wrong references that the
+analysis made. A method such as `tally` above, that no use calls, was read so as well, and said the same once more.
 
 ## Decision
 
@@ -54,63 +54,83 @@ place, with what that object holds there, and the caller reports it.**
 1. **At each use.** A method that puts a text together of the variables of its object, or writes or reads the records
    that they hold, is read again at each call, as one that does so with its parameters is since record 0091. The object
    is known where the member makes it, where a method gives it back, where a variable of a class keeps it, and where a
-   chain of calls goes through it. So `run` above names `Swatch__c`, `Red__c` and `Blue__c` at that place of the code, in
-   the member that uses the class, and the class itself names nothing. The object holds what it holds at the call: a
-   count that runs before a field is added reads no field. An impact answer holds the member that uses the class, and no
-   longer only the class, which every use calls.
+   chain of calls goes through it. A constructor that runs the query is read at each `new`. So `run` above names
+   `Swatch__c`, `Red__c` and `Blue__c` at that place of the code, in the member that uses the class, and the class
+   itself names nothing. The object holds what it holds at the call: a count that runs before a field is added reads no
+   field. An impact answer holds the member that uses the class, and no longer only the class, which every use calls.
 2. **What the class says.** What the class gives each of its objects itself, with a declaration, an initialiser or a
    constructor without parameters, is said once, by the method that reads it, and not at each call. So is a text in
    which nothing stands that a use gives. Where a use makes its object at a place that the code does not show, as an
-   object that a method is handed, the class says what those objects can hold: the method that is handed it does not know
-   which one it is. What an object holds which its maker keeps to itself is not among that.
+   object that a method is handed, the class says what those objects can hold: the method that is handed it does not
+   know which one it is. What an object holds which its maker keeps to itself is not among that.
 3. **A method that no code calls** says nothing of what the uses give their objects, as it says nothing of a parameter
-   since record 0156. Where a page of Visualforce can run it, by the word in an expression, or code outside the snapshot,
-   it says what an object can hold. And what such a method would give its object, as the field that `add` puts into a list,
-   is of no object that the code makes at a known place, and is left out there instead of being a name that is not known.
-4. **An object that hands on what it holds.** Where an object makes another one and gives it a list or a text of its own,
-   `new Spool(chosen).addAll(names)`, the other one holds what the first holds at that use. A call says which object that
-   is, also where a method makes the second one and gives it back, and where that method is called by another one.
-5. **A static map as a cache.** An object that a class keeps in a static map under a key, and that `get` gives back, holds
-   what the member that put it there gave it, for the key that the call names. That holds where the code of the snapshot
-   does nothing with the map but ask for a key and put objects that a member makes at one place under one.
+   since record 0156. Where a page of Visualforce can run it, by the word in an expression, or code outside the
+   snapshot, it says what an object can hold. And what such a method would give its object, as the field that `add` puts
+   into a list, is of no object that the code makes at a known place, and is left out there instead of being a name that
+   is not known.
+4. **An object that hands on what it holds.** Where an object makes another one and gives it a list or a text of its
+   own, `new Spool(chosen).addAll(names)`, the other one holds what the first holds at that use. A call says which
+   object that is, also where a method makes the second one and gives it back, and where that method is called by
+   another one.
+5. **A static map as a cache.** An object that a class keeps in a static map under a key, and that `get` gives back,
+   holds what the member that put it there gave it, for the key that the call names. That holds where the code of the
+   snapshot does nothing with the map but ask for a key and put objects that a member makes at one place under one.
 6. **The way a local variable takes.** A local variable that is given an object in one of two ways,
    `if (found == null) { found = make(name); }`, holds after them an object of either, with what each was given.
 7. **A name that a use never gives.** Where a variable holds nothing in the object of a use, and the code gives one to
    others, the name is `null` there, and the use names nothing by it, without a warning.
-8. **A part without a name.** Where the list of a use is empty, the part of the query that the class adds only with names in
-   it is left out, as `', ' + String.join(related, ', ')` with its comma, and the rest of the query is read. Before, such a
-   part made the whole text unreadable, and it was lost without a word. A query that reads no field of related records,
-   `(SELECT  FROM Lines__r)`, is one that Salesforce refuses: it is not read where the code makes another text.
-9. **What goes together.** What ties two variables of an object, as the record of custom metadata that both are of, goes to
-   the call with them. Of an object that holds one of several objects and one of several fields, which nothing ties, a
-   field that its object lacks is that of the object that has it. And each of the places that give a text is kept, up to
-   4,096 of them, where 256 were kept before: beyond them, objects are told apart no more.
+8. **A part without a name.** Where the list of a use is empty, the part of the query that the class adds only with
+   names in it is left out, as `', ' + String.join(related, ', ')` with its comma, and the rest of the query is read.
+   Before, such a part made the whole text unreadable, and it was lost without a word. A query that reads no field of
+   related records, `(SELECT  FROM Lines__r)`, is one that Salesforce refuses: it is not read where the code makes
+   another text.
+9. **What goes together.** What ties two variables of an object, as the record of custom metadata that both are of, goes
+   to the call with them. Of an object that holds one of several objects and one of several fields, which nothing ties,
+   a field that its object lacks is that of the object that has it. And each of the places that give a text is kept, up
+   to 4,096 of them, where 256 were kept before: beyond them, objects are told apart no more.
 10. **What is not known** is said where it stands: a part that the use gives and does not know, at the use, and one that
     the method does not know whatever a use gives, in the method, once.
-11. **Methods that call each other.** What the methods of a group that calls itself do with the variables of their object
-    is said by the class, as before. A method that only asks another one for a text is not of such a group by that.
+11. **An object that a method makes for each call.** `Spool.of('Swatch__c')`, a method of another object that makes one
+    of what that object holds, and a method that only asks such a one, give another object at each of their calls: what
+    one use gives its object is not of that of another. That holds for up to three such methods in a row, each of which
+    makes the object at one place and keeps it nowhere else.
+12. **A field that the object of a use lacks.** Where the use names one object and writes the field, the field is one
+    that the object lacks, as before. A field that the class itself chooses, in a way of a condition, is left to the
+    object that has it: nobody wrote it for the other.
+    And a part that stands in the query only for some uses, as `' LIMIT ' + stop` under an `if (stop != null)`, is left
+    out whole for the others, with the word it begins with.
+13. **Methods that call each other.** What the methods of a group that calls itself do with the variables of their
+    object is said by the class, as before. A method that only asks another one for a text is not of such a group by
+    that.
 
 **What stays.** Each of these is a limit that is known:
 
-- A method that is handed an object of such a class and runs its query does not know which one it is: the class says what
-  each object can hold that the code hands on so, with its own fields, and not which call hands it.
-- What a method gives an object that it is handed, and what code puts straight into a list of another object
-  (`one.fields.add(name)`), is given to any object of the class that is not kept to itself by the member that makes it.
-- A list that becomes that of the object as it is, `fields = given`, is not followed, and the call says that a field is not
-  known. So is a list that a getter fills when it is first asked for.
-- A list of other objects of the class, as the subqueries of a query builder, is not followed: a subquery that one use gives
-  is read at every use of a class that holds such a list.
+- A method that is handed an object of such a class and runs its query does not know which one it is: the class says
+  what each object can hold that the code hands on so, with its own fields, and not which call hands it.
+- What a method gives an object that it is handed is given to each object that is handed to it, a name that its callers
+  choose as one that is not known.
+- A list that code puts a name into by the list itself, `one.fields.add(name)` outside the methods of the class that
+  declares it, is not followed, and neither is one that becomes that of the object as it is, `fields = given`, or that a
+  getter fills when it is first asked for. Each use of the class then refers to its object, with a reference `possible`
+  in place of the fields, and without a warning.
+- A method that makes its object at one of two places, or that keeps it in a static variable or a list, does not make
+  one for each call: its uses are given what each of them gives.
+- A check of the access to an object, `isAccessible()`, that a method of the class makes before it runs the query does
+  not say at the use how the query runs.
+- A list of other objects of the class, as the subqueries of a query builder, is not followed: a subquery that one use
+  gives is read at every use of a class that holds such a list.
 - A method that a class overrides is not told from the one it overrides where the object is one that the member makes.
-- Two ways of a local `Boolean` of which nothing is known, which the member hands to two calls, are not tied: each call reads
-  both of its ways.
+- Two ways of a local `Boolean` of which nothing is known, which the member hands to two calls, are not tied: each call
+  reads both of its ways.
 - A text that more than 16 forms make at one call is cut there, and the caller says so.
-- What `JSON.deserialize` makes of a text is not followed: a list of fields that is kept so in a record gives no name. The
-  query then names its object, with a reference `possible`.
+- What `JSON.deserialize` makes of a text is not followed: a list of fields that is kept so in a record gives no name.
+  The query then names its object, with a reference `possible`.
 - Where more than 4,096 places give one text, an object is read with what another one is given beside it.
 
 ## Consequences
 
-- `extraction-apex-each-use.test.ts` holds the points. Tests of records 0259 and 0261 that expected the names in the class
-  now expect them in the members that use it, each object with its own: none of them lost a name that the code gives.
-- A reference that the class made for all uses is gone, and one for each use is there. `calls` still leads from each use to
-  the class, so an answer that held the uses behind the class holds them nearer.
+- `extraction-apex-each-use.test.ts` and `extraction-apex-each-use-made.test.ts` hold the points. Tests of records 0259
+  and 0261 that expected the names in the class now expect them in the members that use it, each object with its own:
+  none of them lost a name that the code gives.
+- A reference that the class made for all uses is gone, and one for each use is there. `calls` still leads from each use
+  to the class, so an answer that held the uses behind the class holds them nearer.

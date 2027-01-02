@@ -206,6 +206,10 @@ import {
   GIVEN_BY_NONE,
   GIVEN_TO_OTHERS,
   GIVEN_BY_PARAMS,
+  FOR,
+  givenFor,
+  madeFor,
+  newOf,
   givenOfParams,
   isWrittenHere,
   isPlace,
@@ -2617,6 +2621,15 @@ interface GivenArgs {
   readonly places: readonly (Pos | undefined)[];
 }
 
+/** An object that a method makes anew for each of its calls: its class, and the place of the `new` (`Resolver.forCallsOf`). */
+interface MadeForCalls {
+  readonly cls: ClassInfo;
+  readonly place: string;
+}
+
+/** How many calls that ask each other for an object its place names at most, beside the `new` (`madeFor`). */
+const MOST_FOR_CALLS = 3;
+
 /** The object whose variables another one was given something of (`Resolver.makerOf`). */
 interface Maker {
   /** The numbers that it has among what the other one holds (`Resolver.handedTo`). */
@@ -3656,6 +3669,8 @@ class Resolver implements ApexResolver {
   private readonly useNumbers = new Map<string, number>();
   /** Whether the calls of the snapshot give each method all it is given (`covered`). */
   private readonly coverage = new Map<MethodInfo, boolean>();
+  /** The objects that methods make for each of their calls, `null` of a method that makes none (`madeForCalls`). */
+  private readonly forCalls = new Map<ComponentKey, MadeForCalls | null>();
   /** The class of the objects that the code makes at a place (`ObjectReached.made`). */
   private readonly classAt = new Map<string, ClassInfo>();
   /** Where the code makes the objects that a member can run on (`placesOf`). */
@@ -8118,7 +8133,7 @@ class Resolver implements ApexResolver {
     const { bodies = [] } = this.context;
     const declared = new Set<Stmt>();
     const given: Extract<Expr, { kind: 'assign' }>[] = [];
-    let isOther = false;
+    const others: Expr[] = [];
     for (const body of bodies) {
       eachStmt(body, (stmt) => {
         if (stmt.kind === 'local' && stmt.vars.some(({ name }) => foldName(name.text) === folded)) declared.add(stmt);
@@ -8126,11 +8141,11 @@ class Resolver implements ApexResolver {
       eachExpr(body, (expr) => {
         const to = expr.kind === 'assign' ? expr.left : expr.kind === 'unary' ? expr.operand : undefined;
         if (to?.kind !== 'name' || foldName(to.name.text) !== folded) return;
-        if (expr.kind !== 'assign' || expr.op.trim() !== '=' || !this.literal(expr.right)) isOther = true;
+        if (expr.kind !== 'assign' || expr.op.trim() !== '=' || !this.literal(expr.right)) others.push(expr);
         else given.push(expr);
       });
     }
-    if (isOther || declared.size !== 1) return false;
+    if (others.length > 0 || declared.size !== 1) return false;
     const gives = new Set<Expr>(given);
     let isOfRounds = false;
     for (const body of bodies) {
@@ -10953,6 +10968,19 @@ class Resolver implements ApexResolver {
     if (type.k === 'instance') {
       const [made, ...others] = new Set([...run].map((one) => this.work(one.key)?.made));
       if (made === undefined || others.length > 0) return { type };
+      const own = this.forThisCall(run, at);
+      if (own !== undefined) {
+        const { from } = this.context;
+        const ofOwn = own.isStatic ? { from } : this.onWhich(through);
+        const object = { of: this.numbered(), by: from, made: own.made, isNew: true, ...ofOwn } as const;
+        this.classAt.set(own.made, own.cls);
+        this.begins(object);
+        const below = [...run].map((one) => this.runBelow(one.key));
+        const gives = below.includes(undefined) ? null : new Set(below.flatMap((one) => [...(one?.gives ?? [])]));
+        this.givenOn.set(Resolver.madeBy(object), gives);
+        if (args !== undefined) this.holdsAsGiven(object, run, at, values, args, through, own.place);
+        return { type, object };
+      }
       const ofOwn = [...run].every((one) => this.work(one.key)?.isOwn === true);
       const object = { of: this.numbered(), made, ...(ofOwn ? this.onWhich(through) : {}) };
       this.begins(object);
@@ -13330,6 +13358,7 @@ class Resolver implements ApexResolver {
       const { uses } = worked;
       if (uses.length === 0) continue;
       const { given, shown, stands, places } = this.givenTo(one, values, args, at.at);
+      const forCall = this.forThisCall(run, at);
       // Uses that differ in the method can be the same at the call, where all its characters stand.
       const read = new Set<string>();
       const counts = new Map<string, number>();
@@ -13379,7 +13408,8 @@ class Resolver implements ApexResolver {
             // What the method gives an object of another class says already which one that is.
             const isPlaced = (slots[1] ?? []).some((text) => conditionsOf(text).some(isPlace));
             const isOfOther = through !== 'this' && !isPlaced && !Resolver.isStatic(held.member);
-            this.put(held, slots[0], isOfOther ? this.putHere(held, slots[1], through) : slots[1], name);
+            const own = forCall === undefined ? slots[1] : this.givenForCall(slots[1], forCall);
+            this.put(held, slots[0], isOfOther ? this.putHere(held, slots[1], through) : own, name);
           } else if (slots.some((slot) => slot !== undefined && (holdsParam(slot) || this.holdsOwn(slot))))
             this.keep({
               id,
@@ -13409,6 +13439,26 @@ class Resolver implements ApexResolver {
         }
       }
     }
+  }
+
+  /** The object that the one method which a call runs makes for it (`forCallsOf`), and the place of the `new`. */
+  private forThisCall(
+    run: ReadonlySet<MethodInfo>,
+    at: Name,
+  ): (MadeForCalls & { readonly made: string; readonly isStatic: boolean }) | undefined {
+    const [method, more] = run;
+    const one = method === undefined || more !== undefined ? undefined : this.madeForCalls(method);
+    if (method === undefined || one === undefined || this.work(method.key)?.made !== one.place) return undefined;
+    const made = madeFor(one.place, `${this.context.unit.file} ${placeKey(at.at)}`);
+    return { ...one, made, isStatic: method.static };
+  }
+
+  /** What such a method gives a variable of the object, as the member gives it to the object of its call. */
+  private givenForCall(
+    texts: Texts | undefined,
+    { made, place }: { readonly made: string; readonly place: string },
+  ): Texts | undefined {
+    return texts === undefined ? undefined : givenFor(texts, place, made, this.context.from);
   }
 
   /**
@@ -14123,7 +14173,7 @@ class Resolver implements ApexResolver {
    * it has there (`handedTo`), and `maker` is the object, `undefined` where it is the one that the member is of.
    */
   private makerOf({ made = '', from, on }: ObjectReached): Maker | undefined {
-    const [of, member] = [this.handedAt.get(made), this.context.from];
+    const [of, member] = [this.handedAt.get(made) ?? this.handedAt.get(newOf(made)), this.context.from];
     if (of === undefined) return undefined;
     const [place, kept] = [this.tieNumber('made'), this.placesKept()];
     const ofNone = kept.size === 0 ? undefined : { ...madeAt(place, ...kept), is: false };
@@ -14347,30 +14397,39 @@ class Resolver implements ApexResolver {
   private placesKept(): ReadonlySet<string> {
     if (this.kept !== undefined) return this.kept;
     const kept = new Set<string>();
-    for (const member of this.members.values()) for (const place of this.keptIn(member)) kept.add(place);
+    for (const member of this.members.values()) for (const place of this.keptIn(member).places) kept.add(place);
     this.kept = kept;
     return kept;
   }
 
-  /** The places of `placesKept` in one member. */
-  private keptIn({ part, holder }: MemberInfo): readonly string[] {
+  /** The places of `placesKept` in one member, and that of the object it makes for each call (`MadeForCalls`). */
+  private keptIn(member: MemberInfo): { readonly places: readonly string[]; readonly forCalls?: MadeForCalls } {
+    const { part, holder } = member;
     const bodies = bodiesOf(part.syntax);
-    const made = new Map<Expr, { readonly cls: ClassInfo; readonly place: string }>();
-    for (const body of bodies) {
-      eachExpr(body, (expr) => {
-        if (expr.kind !== 'new') return;
-        const type = this.resolveType(expr.type, holder);
-        if (type.k !== 'instance' || this.handsThis(type.cls, true)) return;
-        made.set(expr, { cls: type.cls, place: `${holder.unit.file} ${placeKey(expr.type.at)}` });
-      });
-    }
-    if (made.size === 0) return [];
+    const made = new Map<Expr, MadeForCalls>();
+    this.eachOf(member, (expr, locals) => {
+      if (expr.kind === 'call') {
+        const one = this.forCallsOf(expr, holder, locals);
+        if (one !== undefined)
+          made.set(expr, {
+            cls: one.cls,
+            place: madeFor(one.place, `${holder.unit.file} ${placeKey(expr.name.at)}`),
+          });
+        return;
+      }
+      if (expr.kind !== 'new') return;
+      const type = this.resolveType(expr.type, holder);
+      if (type.k !== 'instance' || this.handsThis(type.cls, true)) return;
+      made.set(expr, { cls: type.cls, place: `${holder.unit.file} ${placeKey(expr.type.at)}` });
+    });
+    if (made.size === 0) return { places: [] };
+    const isMade = (expr: Expr): boolean => made.has(expr);
     // The variables that are given such an object where they are declared, and nothing else, by their names.
     const given = new Map<string, { readonly classes: ClassInfo[]; readonly places: string[] }>();
     const assigned = assignments(bodies);
-    const ofNew = (expr: Expr): { readonly cls: ClassInfo; readonly place: string } | undefined => {
-      const one = made.get(rootOfCalls(expr));
-      return one !== undefined && this.givesItsObject(expr, one.cls) === 'always' ? one : undefined;
+    const ofNew = (expr: Expr): MadeForCalls | undefined => {
+      const one = made.get(rootOfCalls(expr, isMade));
+      return one !== undefined && this.givesItsObject(expr, one.cls, isMade) === 'always' ? one : undefined;
     };
     const names = new Map<string, number>();
     for (const body of bodies) {
@@ -14390,23 +14449,30 @@ class Resolver implements ApexResolver {
     }
     const places = new Set<string>();
     const times = new Map<string, number>();
-    const keeps = (expr: Expr): void => {
-      const root = rootOfCalls(expr);
-      const one = made.get(root);
-      if (one !== undefined) {
-        if (this.givesItsObject(expr, one.cls) === 'always') places.add(one.place);
-        return;
-      }
+    // The local variable whose object an expression is, with methods called on it that give it back.
+    const ofLocal = (expr: Expr): string | undefined => {
+      const root = rootOfCalls(expr, isMade);
       const name = root.kind === 'name' ? foldName(root.name.text) : undefined;
       const local = name === undefined ? undefined : given.get(name);
-      if (name === undefined || local === undefined) return;
-      if (local.classes.every((cls) => this.givesItsObject(expr, cls) === 'always'))
-        times.set(name, (times.get(name) ?? 0) + 1);
+      return local?.classes.every((cls) => this.givesItsObject(expr, cls) === 'always') === true ? name : undefined;
+    };
+    const keeps = (expr: Expr): void => {
+      const one = made.get(rootOfCalls(expr, isMade));
+      if (one !== undefined) {
+        if (this.givesItsObject(expr, one.cls, isMade) === 'always') places.add(one.place);
+        return;
+      }
+      const name = ofLocal(expr);
+      if (name !== undefined) times.set(name, (times.get(name) ?? 0) + 1);
     };
     const all = new Map<string, number>();
+    // What each `return` gives back: an object that the member makes there or keeps in a local variable.
+    const back: (MadeForCalls | string | undefined)[] = [];
     for (const body of bodies) {
       eachStmt(body, (stmt) => {
         if (stmt.kind === 'expr') keeps(stmt.expr);
+        if (stmt.kind === 'return' && stmt.expr !== undefined && !isNullLiteral(stmt.expr))
+          back.push(ofNew(stmt.expr) ?? ofLocal(stmt.expr));
       });
       eachExpr(body, (expr) => {
         if (expr.kind === 'name') {
@@ -14414,20 +14480,66 @@ class Resolver implements ApexResolver {
           all.set(name, (all.get(name) ?? 0) + 1);
         } else if (expr.kind === 'dot') keeps(expr.target);
         else if (expr.kind === 'call' && expr.target !== undefined) {
-          const root = rootOfCalls(expr);
+          const root = rootOfCalls(expr, isMade);
           const local = root.kind === 'name' ? given.get(foldName(root.name.text))?.classes : undefined;
           const one = made.get(root);
           const classes = one === undefined ? (local ?? []) : [one.cls];
-          if (classes.length > 0 && classes.every((cls) => this.givesItsObject(expr, cls) === 'never'))
+          if (classes.length > 0 && classes.every((cls) => this.givesItsObject(expr, cls, isMade) === 'never'))
             keeps(expr.target);
         }
       });
     }
-    for (const [name, { places: of }] of given) {
-      if (names.get(name) !== of.length || all.get(name) !== times.get(name)) continue;
-      for (const place of of) places.add(place);
+    const isOwn = (name: string, more = 0): boolean =>
+      names.get(name) === given.get(name)?.places.length && (all.get(name) ?? 0) === (times.get(name) ?? 0) + more;
+    for (const [name, { places: of }] of given) if (isOwn(name)) for (const place of of) places.add(place);
+    const [first] = back;
+    const object = typeof first === 'string' ? given.get(first) : undefined;
+    const forCalls =
+      typeof first === 'string'
+        ? object?.places.length === 1 && isOwn(first, back.length)
+          ? { cls: object.classes[0], place: object.places[0] }
+          : undefined
+        : first;
+    const isOne = back.every((one) => one === first);
+    if (!isOne || forCalls?.cls === undefined || forCalls.place === undefined) return { places: [...places] };
+    return { places: [...places], forCalls: { cls: forCalls.cls, place: forCalls.place } };
+  }
+
+  /**
+   * Of a call of a static method of the snapshot, the object that the method makes anew for it and gives back, which it
+   * hands to nothing else, as `Query.of('Invoice__c')` of a class whose `of` ends with `return new Query(name);`
+   * (decision record 0263): each call has an object of its own. Where the method asks another one for the object, `place`
+   * names that call too, up to `MOST_FOR_CALLS`.
+   */
+  private forCallsOf(
+    { target, name, args }: Extract<Expr, { kind: 'call' }>,
+    cls: ClassInfo,
+    locals: ReadonlySet<string>,
+  ): MadeForCalls | undefined {
+    let of: ClassInfo | Opaque | undefined = cls;
+    if (target !== undefined && target.kind !== 'this') {
+      if (target.kind !== 'name') return undefined;
+      const folded = foldName(target.name.text);
+      if (locals.has(folded) || this.findVar(cls, folded) !== undefined) return undefined;
+      of = this.findClass([folded], cls);
     }
-    return [...places];
+    if (of === undefined || isOpaque(of)) return undefined;
+    const [method, more] = this.methodsOf(of, foldName(name.text)).filter((one) => one.params.length === args.length);
+    return method === undefined || more !== undefined ? undefined : this.madeForCalls(method);
+  }
+
+  /** The object that a static method makes anew for each of its calls (`forCallsOf`). */
+  private madeForCalls(method: MethodInfo): MadeForCalls | undefined {
+    if (!method.static && method.open) return undefined;
+    const known = this.forCalls.get(method.key);
+    if (known !== undefined) return known ?? undefined;
+    // One that asks itself for the object makes none that is known here.
+    this.forCalls.set(method.key, null);
+    const member = this.members.get(method.key);
+    const made = member === undefined ? undefined : this.keptIn(member).forCalls;
+    const one = made === undefined || made.place.split(FOR).length > MOST_FOR_CALLS ? null : made;
+    this.forCalls.set(method.key, one);
+    return one ?? undefined;
   }
 
   /**
@@ -14435,13 +14547,17 @@ class Resolver implements ApexResolver {
    * gives back the object it is called on, `never` where the last one is of a method that gives something back which
    * cannot be it, and `undefined` where that is not known.
    */
-  private givesItsObject(expr: Expr, cls: ClassInfo): 'always' | 'never' | undefined {
-    for (let at = expr; at.kind === 'call' && at.target !== undefined; at = at.target) {
+  private givesItsObject(
+    expr: Expr,
+    cls: ClassInfo,
+    isMade: (expr: Expr) => boolean = () => false,
+  ): 'always' | 'never' | undefined {
+    for (let at = expr; at.kind === 'call' && at.target !== undefined && !isMade(at); at = at.target) {
       const { args, name } = at;
       const run = this.methodsOf(cls, foldName(name.text)).filter((one) => one.params.length === args.length);
       if (run.length > 0 && run.every((one) => this.givesThis(one))) continue;
       const canBe = run.some((one) => this.canGiveObject(one, cls));
-      return run.length > 0 && !canBe && at === expr && this.givesItsObject(at.target, cls) === 'always'
+      return run.length > 0 && !canBe && at === expr && this.givesItsObject(at.target, cls, isMade) === 'always'
         ? 'never'
         : undefined;
     }
@@ -15415,6 +15531,7 @@ class Resolver implements ApexResolver {
     values: readonly Value[],
     args: readonly Expr[],
     through: ObjectReached | 'this',
+    place?: string,
   ): void {
     if (this.isAside()) return;
     const all = [...run].map((one) => {
@@ -15432,7 +15549,10 @@ class Resolver implements ApexResolver {
         const { given, shown, stands, places } = this.givenTo(one, values, args);
         return usedAt(own, at.at, given, shown, stands, lists, places);
       });
-      this.holdsNow(object, held, eitherText(ways));
+      const texts = eitherText(ways);
+      const { made } = object;
+      const isFor = place !== undefined && made !== undefined;
+      this.holdsNow(object, held, isFor ? givenFor(texts, place, made, this.context.from) : texts);
     }
   }
 
@@ -17493,9 +17613,9 @@ export function buildApexResolver(
 export const lastNameOf = (name: string): string => foldName(/(?:^|__|[.:#/])((?:(?!__)\w)+)$/.exec(name)?.[1] ?? name);
 
 /** What the first of the calls in a row is made on, as `new Query()` in `new Query().from('Case').build()`. */
-const rootOfCalls = (expr: Expr): Expr => {
+const rootOfCalls = (expr: Expr, isMade: (expr: Expr) => boolean = () => false): Expr => {
   let at = expr;
-  while (at.kind === 'call' && at.target !== undefined) at = at.target;
+  while (at.kind === 'call' && at.target !== undefined && !isMade(at)) at = at.target;
   return at;
 };
 

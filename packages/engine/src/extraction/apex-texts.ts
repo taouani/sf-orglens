@@ -1855,14 +1855,23 @@ function heldByObject(
   ofClass: Pos | undefined,
 ): Texts | undefined {
   const { by: maker, made } = through ?? {};
+  // What a method gives each object that it makes for a call is of the one of this call too (`madeFor`).
+  const isOfEach = (place: string | undefined): boolean =>
+    place !== undefined && made !== undefined && isFrom(made, place);
   const isOfOther = ({ member, place }: Giver): boolean =>
-    (made !== undefined && (member === BY_NO_CALL || (place !== undefined && place !== made))) ||
-    (maker !== undefined && member !== maker);
+    !isOfEach(place) &&
+    ((made !== undefined && (member === BY_NO_CALL || (place !== undefined && place !== made))) ||
+      (maker !== undefined && member !== maker));
+  const placeOf = (one: Condition): Condition => {
+    const at =
+      made !== undefined && isPlace(one) ? one.values.find((value) => isFrom(made, value.slice(ON.length))) : undefined;
+    return at === undefined || made === undefined ? one : ofPlace(one, at.slice(ON.length), made);
+  };
   // The pieces of the items share their conditions for the most part, and do so for the object.
   const told = new Map<readonly Condition[], readonly Condition[]>();
   const ofObject = (piece: Piece): Piece => {
     if (piece.under === undefined || through === undefined) return piece;
-    const under = told.get(piece.under) ?? piece.under.map((one) => tieThrough(one, through));
+    const under = told.get(piece.under) ?? piece.under.map((one) => tieThrough(placeOf(one), through));
     told.set(piece.under, under);
     return writtenAs(piece, { ...piece, under });
   };
@@ -1989,6 +1998,58 @@ export const madeAt = (param: number, ...made: readonly string[]): Condition => 
   folded: false,
 });
 
+/** What stands between the place of a `new` and that of the call for which it runs (`madeBy`). */
+export const FOR = '\u001F';
+
+/**
+ * The place of an object that a method makes anew for each of its calls and gives back: that of the `new`, and the call
+ * (decision record 0263). What the method gives it stands at the `new`, and is of the objects of all its calls.
+ */
+export const madeFor = (place: string, call: string): string => `${place}${FOR}${call}`;
+
+/** The place of the `new` that makes an object, also of one that it makes for a call (`madeFor`). */
+export const newOf = (made: string): string => made.slice(0, `${made}${FOR}`.indexOf(FOR));
+
+/** Whether an object at the place `made` is one that the `new` at `place` makes for a call (`madeFor`). */
+const isFrom = (made: string, place: string): boolean => made.startsWith(`${place}${FOR}`);
+
+/** The places of each `new` that makes an object for a call (`madeFor`) which a set of places holds, while it has a size. */
+const MADE_FOR = new WeakMap<ReadonlySet<string>, { readonly size: number; readonly of: ReadonlySet<string> }>();
+
+/** Whether a set of places holds one, or that of an object which the `new` there makes for a call (`madeFor`). */
+function holdsPlace(places: ReadonlySet<string>, place: string): boolean {
+  if (places.has(place)) return true;
+  let known = MADE_FOR.get(places);
+  if (known?.size !== places.size) {
+    const of = new Set<string>();
+    for (const one of places)
+      for (let at = one.lastIndexOf(FOR); at > 0; at = one.lastIndexOf(FOR, at - 1)) of.add(one.slice(0, at));
+    known = { size: places.size, of };
+    MADE_FOR.set(places, known);
+  }
+  return known.of.has(place);
+}
+
+/** A condition on where the code makes an object, or on who gives it something there, of the object at `made`. */
+function ofPlace(one: Condition, place: string, made: string, by?: string): Condition {
+  if (one.putBy === true) {
+    if (by === undefined || !one.values.some((giver) => giver.endsWith(`${ON}${place}`))) return one;
+    return {
+      ...one,
+      values: one.values.map((giver) => (giver.endsWith(`${ON}${place}`) ? `${by}${ON}${made}` : giver)),
+    };
+  }
+  if (!isPlace(one) || !one.values.includes(`${ON}${place}`)) return one;
+  return { ...one, values: one.values.map((value) => (value === `${ON}${place}` ? `${ON}${made}` : value)) };
+}
+
+/**
+ * Texts that a method gives the variables of an object which it makes at `place` for the call that is read, as the
+ * member `by` gives them the object of that call, `made` (`madeFor`).
+ */
+export const givenFor = (texts: Texts, place: string, made: string, by: string): Texts =>
+  withConditions(texts, (conditions) => conditions.map((one) => ofPlace(one, place, made, by)));
+
 /** The condition that nothing says where the code makes an object: it holds for any place (`madeAt`). */
 export const madeAnywhere = (param: number): Condition => ({
   ...{ param, record: true, is: false, values: [], folded: false },
@@ -2081,7 +2142,7 @@ export function isGivenOnlyAt(item: Text, variable: number, places: ReadonlySet<
 
 /** Whether someone gives the list or the text of the variable `variable` an item of an object made at one of some places. */
 export const isGivenAt = (item: Text, variable: number, places: ReadonlySet<string>): boolean =>
-  ownGivers(item, variable).some(({ place }) => place !== undefined && places.has(place));
+  ownGivers(item, variable).some(({ place }) => place !== undefined && holdsPlace(places, place));
 
 /** Whether an item is what a call gives the variable `variable` of an object of which nothing is known (`givenBy`). */
 export const isOfUnknownCall = (item: Text, variable: number): boolean =>
@@ -2105,7 +2166,7 @@ export const isMadeElsewhere = (item: Text, places: ReadonlySet<string>): boolea
       values.length > 0 &&
       values.every((giver) => {
         const place = giver.split(ON)[1];
-        return place !== undefined && !places.has(place);
+        return place !== undefined && !holdsPlace(places, place);
       }),
   );
 

@@ -376,8 +376,9 @@ packages/cli   the `orglens` binary                            imports only `@sf
   `Piece.ofCalls`): so a class that puts a query together and runs it names each use's object and fields at that use. The
   method says only what the class gives each of its objects, and what an object of no known place can hold
   (`ownOfObject`, `placesKept`), a method that no code calls says nothing of the uses (`byUnknown`), an object that hands
-  a list of its own to one it makes is told at the call (`makerOf`), and one that a static map keeps is the one of its
-  key (`objectsKept`, decision record 0263). That calls give two texts holds them together only where one call gives each (`isOfBoth`), and a piece
+  a list of its own to one it makes is told at the call (`makerOf`), one that a method makes for each of its calls is
+  another one at each (`madeForCalls`), and one that a static map keeps is the one of its key (`objectsKept`, decision
+  record 0263). That calls give two texts holds them together only where one call gives each (`isOfBoth`), and a piece
   of a text that stands for others keeps which conditions of the text it was not made under (`Piece.apart`), so that
   `isCrossed` asks each piece alone. A pair that nothing of the code ties is sorted by what the snapshot knows.
   A field of a record of a custom metadata type that holds a text by its
