@@ -373,26 +373,28 @@ export type Texts = readonly Text[];
  * and in the conditions they are made under, count once (`formOf`, decision record 0220).
  */
 export const MOST_TEXTS = 16;
-/** The most texts of one form a value is followed as (decision record 0220). */
-export const MOST_HELD = 1024;
+/** The most texts of one form a value is followed as (decision records 0220 and 0264). */
+export const MOST_HELD = 4096;
 /**
- * The most pairs of texts that are put together each with each (`joined`), as many as texts of one form are followed.
+ * The most pairs of texts that are put together each with each (`joined`), where each side is more than one text.
  * Beyond them, the texts that metadata holds on one side are not held against those of the other, each with each, and
  * of the pairs that a record ties as many are made (`paired`, decision record 0220).
  */
-const MOST_PAIRS = MOST_HELD;
+const MOST_PAIRS = 1024;
+/** The most texts that are made of two values, where one of them is one text, and where neither is. */
+const mostOf = (isBesideOne: boolean): number => (isBesideOne ? MOST_HELD : MOST_PAIRS);
 /**
  * The most steps that are taken to find the pairs of texts of two forms that a record ties (`tiedPairs`, decision
  * record 0220): a step for each record that a condition of a text names, and for each text that a record ties another
  * to.
  */
-const MOST_STEPS = 16 * MOST_PAIRS;
+const MOST_STEPS = 16 * MOST_HELD;
 /**
  * The most pieces the texts of a value hold in all (decision record 0220): 64 for each of as many texts as a value is
  * followed as. A text is as long as the texts the code puts one after another, and twice as long each time where code
  * puts a value after itself: of a value whose texts hold more, the first that hold as many are kept (`toldApart`).
  */
-export const MOST_PIECES = 64 * MOST_TEXTS * MOST_HELD;
+export const MOST_PIECES = 1024 * MOST_TEXTS * 64;
 
 const ESCAPES: Readonly<Record<string, string>> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f' };
 
@@ -4651,7 +4653,8 @@ export function joined(a: Texts, b: Texts): Texts {
   // One text before or after each of several: texts that differ stay texts that differ, of no more forms, so they are
   // not told apart again (decision record 0220).
   const one = first.length === 1 || second.length === 1;
-  if (!one && first.length * second.length > MOST_PAIRS) return paired(first, second);
+  if (!one && first.length * second.length > mostOf(first.length === 1 || second.length === 1))
+    return paired(first, second);
   const made = new Made();
   for (const start of first) {
     const before = conditionsOf(start);
@@ -4912,7 +4915,7 @@ function tiedPairs(
       }
     }
     for (const other of [...others].sort((a, b) => a - b)) {
-      if (pairs.length === MOST_PAIRS) return { pairs, whole: false };
+      if (pairs.length === MOST_HELD) return { pairs, whole: false };
       pairs.push([one, other]);
     }
   }
@@ -5460,7 +5463,7 @@ function usedWith(
   const add = (use: Use, made: Texts): void => {
     for (const text of under(made, use.under)) all.add(text);
   };
-  if (uses.reduce((count, use) => count + use.makes, 0) <= MOST_PAIRS) {
+  if (uses.reduce((count, use) => count + use.makes, 0) <= mostOf(isOneEach(uses))) {
     for (const use of uses) {
       add(use, filled(use.text, use.fills, at, moved));
       if (all.full()) return cutShort(all.texts);
@@ -5505,7 +5508,7 @@ function usedWith(
     // Once the texts made are more than a value is followed as, or hold more pieces, the value is cut short. That is
     // asked after each text of the method, as in `paired`: one text an argument gives can hold as many pieces.
     if (all.full()) return cutShort(all.texts);
-    if (of.reduce((count, use) => count + use.makes, 0) <= MOST_PAIRS) {
+    if (of.reduce((count, use) => count + use.makes, 0) <= mostOf(isOneEach(of))) {
       for (const use of of) {
         add(use, filled(use.text, use.fills, at, moved));
         if (all.full()) return cutShort(all.texts);
@@ -5532,6 +5535,11 @@ function usedWith(
   }
   return distinct(all.texts);
 }
+
+/** Whether the texts of a method make one text for each of them, or for each that one argument gives. */
+const isOneEach = (uses: readonly Use[]): boolean =>
+  uses.every((use) => use.makes <= 1) ||
+  (uses.length === 1 && uses[0]?.fills.filter((fill) => fill !== undefined && fill.length !== 1).length === 1);
 
 /** A text of a method that a call can make, with what the call gives where a parameter stands in it (`usedAt`). */
 interface Use {
