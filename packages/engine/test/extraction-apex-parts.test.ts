@@ -75,6 +75,15 @@ describe('a query of parts that the code can leave out', () => {
     expect(fieldsReadBy(reader, members)).toEqual({ find: ['blue', 'red'] });
   });
 
+  it('is read in the parts after one that no query has', () => {
+    const members = [
+      `void find(${flags(7)}) { ${START} if (f6) q += ' ORDER Green__c'; if (f5) q += ' AND Red__c = null'; ${conditions(5)} Database.query(q); }`,
+    ];
+    const analysis = analysisOf(reader, members);
+    expect(fieldsReadBy(reader, members)).toEqual({ find: ['red'] });
+    expect(analysis.issues.filter(({ code }) => code === 'PATH_NOT_FOLLOWED')).toHaveLength(1);
+  });
+
   it('names nothing at a call that leaves a part out', () => {
     const members = [
       `private void find(${flags(6)}, String field) { ${START} ${conditions(5)} if (f5) q += ' AND ' + field + ' = null'; Database.query(q); }`,

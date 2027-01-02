@@ -262,7 +262,8 @@ import {
   OF_NO_RECORD,
   plus,
   OF_ONE_OBJECT,
-  isMadeWith,
+  looksOf,
+  madeWith,
   joinedRight,
   outsideBrackets,
   partsAround,
@@ -3639,6 +3640,8 @@ class Resolver implements ApexResolver {
   private readonly asking: string[] = [];
   /** What each method does with a list or a map it is handed, by the place of the parameter (`handling`). */
   private readonly handled = new Map<MethodInfo, Map<number, Handling>>();
+  /** What the texts that are no query look like (`looksOf`), by their kind, and no more than `MOST_PARSED`. */
+  private readonly noQueries = new Set<string>();
   /** The texts that were read as a query or a search, by their kind and characters, and no more than `MOST_PARSED`. */
   private readonly parsed = new Map<string, Query | Search | undefined>();
   /** How many questions of `handlingOf` were asked. */
@@ -13491,6 +13494,18 @@ class Resolver implements ApexResolver {
       const again = right === one ? parsed : this.parsedText(right, kind);
       return again.read === undefined ? undefined : again;
     };
+    // Most parts look the same to the reader, as one field after another: of a text that is no query with one of them,
+    // it is none with the next one either.
+    const readWith = (some: typeof parts): ParsedText | undefined => {
+      const looks = `${kind} ${looksOf(text, some)}`;
+      if (this.noQueries.has(looks)) return undefined;
+      const one = withParts(text, some);
+      const found = read(one);
+      if (one === undefined || found !== undefined) return found;
+      if (this.noQueries.size >= MOST_PARSED) this.noQueries.clear();
+      this.noQueries.add(looks);
+      return undefined;
+    };
     const right = read(joinedRight(text));
     if (right !== undefined) return [right];
     const parts = partsToLeaveOut(text);
@@ -13499,16 +13514,16 @@ class Resolver implements ApexResolver {
       ...new Set(some.flatMap((one) => [...(around.get(one) ?? []), one])),
     ];
     const taken: (typeof parts)[number][] = [];
-    const none = read(withParts(text, []));
+    const none = readWith([]);
     const made = none === undefined ? [] : [none];
     let isWhole = none !== undefined || parts.length > 0;
     for (const [index, part] of parts.entries()) {
-      const needed = parts.filter((one) => one !== part && isMadeWith(one, part));
+      const needed = madeWith(parts, part).filter((one) => one !== part);
       const before = parts.slice(Math.max(index - 1, 0), index);
       const found =
-        read(withParts(text, withAround([...needed, part]))) ??
-        (before.length === 0 ? undefined : read(withParts(text, withAround([...needed, ...before, part])))) ??
-        (taken.length === 0 ? undefined : read(withParts(text, withAround([...needed, ...taken, part]))));
+        readWith(withAround([...needed, part])) ??
+        (before.length === 0 ? undefined : readWith(withAround([...needed, ...before, part]))) ??
+        (taken.length === 0 ? undefined : readWith(withAround([...needed, ...taken, part])));
       if (found === undefined) isWhole = false;
       else {
         made.push(found);

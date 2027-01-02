@@ -26,9 +26,11 @@ import {
   known,
   listOf,
   literalText,
+  looksOf,
   loosened,
   madeAt,
   madeTogether,
+  madeWith,
   MOST_HELD,
   MOST_PIECES,
   MOST_TEXTS,
@@ -1406,5 +1408,44 @@ describe('a text of Apex', () => {
     }
     for (const name of ['Red', 'Hem__c', 'Hem__r.', '.Red__c', '__c', ''])
       expect(piecesOf(name), name).toEqual(piecesWith(text, name));
+  });
+
+  it('looks the same to the reader of a query whatever its fields are named, and not where anything else differs', () => {
+    const when = (value: string, param = 0): Condition => ({ param, is: true, values: [value], folded: true });
+    const parts: readonly (readonly Condition[])[] = [[when('a')], [when('b', 1)], [when('c', 2)]];
+    const textOf = (before: string, ...added: readonly string[]): Text => [
+      ...literalText({ line: 1, column: 1 }, before),
+      ...added.flatMap((chars, index) => {
+        const only = parts[index];
+        const made = literalText({ line: index + 2, column: 1 }, chars);
+        return only === undefined ? made : made.map((piece) => ({ ...piece, only }));
+      }),
+    ];
+    const text = textOf('SELECT Id ', ', Red__c', ', CreatedDate', ', Hem__r.Name');
+    const [red = [], created = [], hem = []] = parts;
+    expect(looksOf(text, [red])).toBe(looksOf(text, [created]));
+    expect(looksOf(text, [red, created])).toBe(looksOf(textOf('SELECT Id ', ', Blue__c', ', BrimOf'), [red, created]));
+    expect(looksOf(text, [red])).not.toBe(looksOf(text, []));
+    expect(looksOf(text, [red])).not.toBe(looksOf(text, [red, created]));
+    expect(looksOf(text, [red])).not.toBe(looksOf(text, [hem]));
+    // A word of a query, also in any case, a name without a sign that it is one, and a call stay what they are.
+    for (const chars of [', frOM', ', frOM__c x', ', brim', ', brimOf(Id)', ', Red__c ', ' Red__c'])
+      expect(looksOf(textOf('SELECT Id ', chars), [red]), chars).not.toBe(looksOf(text, [red]));
+    // A part that is not known, by what it is of.
+    const hole = (of: 'text' | 'number'): Text => holeText({ line: 1, column: 1 }, of);
+    expect(looksOf(hole('text'), [])).toBe(looksOf(hole('text'), []));
+    expect(looksOf(hole('text'), [])).not.toBe(looksOf(hole('number'), []));
+  });
+
+  it('finds the parts that are made wherever another is', () => {
+    const when = (value: string, param = 0): Condition => ({ param, is: true, values: [value], folded: true });
+    const wide = [when('a')];
+    const both = [when('a'), when('b', 1)];
+    const other = [when('c', 2)];
+    const parts = [wide, both, [], other];
+    expect(madeWith(parts, both)).toEqual([wide, both]);
+    expect(madeWith(parts, wide)).toEqual([wide]);
+    expect(madeWith(parts, [when('b', 1), when('a')])).toEqual([wide, both]);
+    expect(madeWith(parts, [])).toEqual([]);
   });
 });

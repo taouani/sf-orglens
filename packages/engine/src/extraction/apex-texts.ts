@@ -3710,10 +3710,10 @@ function eachInBrackets(text: Text, take: (piece: Piece, open: readonly Piece[])
   }
 }
 
-/** Whether a part is made wherever another is, as one that the code adds in the same way of an `if` or around it. */
-export function isMadeWith(part: readonly Condition[], other: readonly Condition[]): boolean {
+/** The parts that are made wherever another is, as those that the code adds in the same way of an `if` or around it. */
+export function madeWith<T extends readonly Condition[]>(parts: readonly T[], other: readonly Condition[]): T[] {
   const all = new Set(other.map(conditionKey));
-  return part.length > 0 && part.every((condition) => all.has(conditionKey(condition)));
+  return parts.filter((part) => part.length > 0 && part.every((condition) => all.has(conditionKey(condition))));
 }
 
 /**
@@ -3743,6 +3743,49 @@ export function withParts(text: Text, parts: readonly (readonly Condition[])[]):
   const conditions = once(parts.flat());
   if (!canHold([...conditionsOf(made), ...conditions])) return undefined;
   return under([made], conditions)[0];
+}
+
+/**
+ * The numbers of what pieces look like to the reader of a query (`looksOf`), no more than `MOST_LOOKS`, the number of
+ * each piece that was asked, and the last number given: no two looks ever have one number.
+ */
+const LOOKS = new Map<string, number>();
+const LOOK_OF = new WeakMap<Piece, number>();
+const MOST_LOOKS = 65_536;
+let lastLook = 0;
+/** A name of a custom field or object, or one with a capital in it, as `CreatedDate`, unless it is a word of a query. */
+const PLAIN_NAME =
+  /\b(?:[A-Za-z]\w*__(?:[cC]|[pP][cC])|[A-Za-z]\w*[a-z0-9][A-Z]\w*|([A-Za-z]\w*__[pP]?[rR]))\b(?!\s*\()/g;
+
+/**
+ * What the reader of a query sees of a text with some of its parts (`withParts`), whatever the names of its fields are:
+ * of two texts that look the same, both are a query or none is.
+ */
+export function looksOf(text: Text, parts: readonly (readonly Condition[])[]): string {
+  const some = new Set(parts);
+  const looks: number[] = [];
+  for (const piece of text) {
+    if (piece.off === true || (piece.only !== undefined && !some.has(piece.only))) continue;
+    let look = LOOK_OF.get(piece);
+    if (look === undefined) {
+      const seen =
+        piece.k === 'chars' && !isNone(piece)
+          ? piece.text.replace(PLAIN_NAME, (name, step?: string) =>
+              QUERY_WORDS.has(name.toLowerCase()) ? name : step === undefined ? 'A__c' : 'A__r',
+            )
+          : JSON.stringify([piece.k, piece.k === 'hole' ? piece.of : '', isNone(piece), isItem(piece)]);
+      look = LOOKS.get(seen);
+      if (look === undefined) {
+        if (LOOKS.size >= MOST_LOOKS) LOOKS.clear();
+        lastLook += 1;
+        look = lastLook;
+        LOOKS.set(seen, look);
+      }
+      LOOK_OF.set(piece, look);
+    }
+    looks.push(look);
+  }
+  return looks.join(' ');
 }
 
 /** Stands for a part that is not known where a text is asked what stands around a part of it. */
