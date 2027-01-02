@@ -4449,19 +4449,24 @@ function foldedInto(all: Numbers, some: Numbers, found: Found): Pick<Numbers, 'k
   const [mine, theirs] = [all.conditions, some.conditions];
   const both = eitherConditions(mine, theirs);
   const isShared = isAmong(both);
-  const parts: { readonly of: PartOfBoth; readonly part: Part }[] = [];
+  /** The lists of conditions that the pieces share, by number: what pieces keep is found by the numbers of its lists. */
+  const lists = new Map<readonly Condition[], number>();
+  const numberOf = (list: readonly Condition[] | undefined): number => {
+    if (list === undefined) return 0;
+    const number = lists.get(list) ?? lists.size + 1;
+    lists.set(list, number);
+    return number;
+  };
+  const keptKey = (piece: Kept | undefined): string =>
+    piece === undefined
+      ? '-'
+      : `${String(numberOf(piece.under))} ${String(numberOf(piece.only))} ${String(piece.off)} ${String(numberOf(piece.apart))}`;
+  const parts = new Map<string, Part>();
   /** What is left of whether the code can leave a piece out: the pieces of one part have the same. */
-  const partFor = (of: PartOfBoth): Part => {
-    const known = parts.find(
-      ({ of: one }) =>
-        one.isIn === of.isIn &&
-        one.only === of.only &&
-        one.isInOther === of.isInOther &&
-        one.ofOther === of.ofOther &&
-        one.run === of.run,
-    );
-    if (known !== undefined) return known.part;
-    const { isIn, only, isInOther, ofOther } = of;
+  const partFor = ({ isIn, only, isInOther, ofOther, run }: PartOfBoth): Part => {
+    const key = `${String(isIn)} ${String(numberOf(only))} ${String(isInOther)} ${String(numberOf(ofOther))} ${String(run)}`;
+    const known = parts.get(key);
+    if (known !== undefined) return known;
     let part: Part;
     if (isIn && only === undefined && isInOther && ofOther === undefined) part = {};
     else if (!isIn && !isInOther) part = { off: true };
@@ -4473,7 +4478,7 @@ function foldedInto(all: Numbers, some: Numbers, found: Found): Pick<Numbers, 'k
       const made = isIn && isInOther ? eitherConditions(own, others) : isIn ? own : others;
       part = { only: once(made).filter((condition) => !isShared(condition)) };
     }
-    parts.push({ of, part });
+    parts.set(key, part);
     return part;
   };
   // A condition that neither text has is one that says of a parameter or a variable what either text says of it.
@@ -4490,10 +4495,7 @@ function foldedInto(all: Numbers, some: Numbers, found: Found): Pick<Numbers, 'k
     return once([...both, ...(only ?? [])]).filter((condition) => !isOwn(condition));
   };
   // The pieces of a part mostly keep the same in either text, and then do in the one made of both: that is one object.
-  const made = new Map<
-    readonly Condition[] | undefined,
-    { piece: Kept; other: Kept | undefined; run: number; kept: Kept }[]
-  >();
+  const made = new Map<string, Kept>();
   // How many pieces that both texts have stand before a piece: what stands between two of them is one part.
   let before = 0;
   const kept = all.kept.map((piece, index): Kept => {
@@ -4504,9 +4506,9 @@ function foldedInto(all: Numbers, some: Numbers, found: Found): Pick<Numbers, 'k
     const isIn = off !== true;
     const isInOther = other !== undefined && other.off !== true;
     const run = isIn && only === undefined && !isInOther ? before : -1;
-    const alike = made.get(piece.under) ?? [];
-    const known = alike.find((one) => one.run === run && isKeptAs(one.piece, piece) && isKeptAs(one.other, other));
-    if (known !== undefined) return known.kept;
+    const key = `${String(run)} ${keptKey(piece)} ${keptKey(other)}`;
+    const known = made.get(key);
+    if (known !== undefined) return known;
     const part = partFor({ isIn, only, isInOther, ofOther: other?.only, run });
     const apart = notOf(piece, other, part.only);
     const ofBoth = {
@@ -4514,8 +4516,7 @@ function foldedInto(all: Numbers, some: Numbers, found: Found): Pick<Numbers, 'k
       ...part,
       ...(apart.length === 0 ? {} : { apart }),
     };
-    alike.push({ piece, other, run, kept: ofBoth });
-    made.set(piece.under, alike);
+    made.set(key, ofBoth);
     return ofBoth;
   });
   return { kept, conditions: eachOnce(both) };
@@ -4530,16 +4531,6 @@ interface PartOfBoth {
   /** Which part that only one of the texts has the piece is of, and -1 for any other piece. */
   readonly run: number;
 }
-
-/** Whether two pieces keep the same: the pieces of a text share the lists of their conditions. */
-const isKeptAs = (one: Kept | undefined, other: Kept | undefined): boolean =>
-  one === other ||
-  (one !== undefined &&
-    other !== undefined &&
-    one.under === other.under &&
-    one.only === other.only &&
-    one.off === other.off &&
-    one.apart === other.apart);
 
 /**
  * What a piece is made under by itself: its conditions, but those that are of other pieces of a text that stands for
