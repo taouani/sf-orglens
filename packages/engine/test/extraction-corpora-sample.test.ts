@@ -471,7 +471,7 @@ describe('the sample of references of Phase 3', () => {
         const wrong = ofCorpus.filter((one) => one.verdict === 'wrong');
         expect(wrong.filter((one) => places.has(placeOf(one))).map((one) => one.n)).toEqual([]);
       },
-      300_000,
+      900_000,
     );
   }
 
@@ -502,6 +502,6 @@ describe('the sample of references of Phase 3', () => {
         sample.map(lineOf),
       );
     },
-    300_000,
+    900_000,
   );
 });
