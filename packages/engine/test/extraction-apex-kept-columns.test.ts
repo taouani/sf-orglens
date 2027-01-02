@@ -59,6 +59,12 @@ const withTail = (body: string): readonly string[] => [
 ];
 const tailed = (name: string): string => `begin('${name}', 'Aim__c', ' FROM ${name}');`;
 
+/** What a setting says of the text that the code adds for its column: an alias, a label with a text of its own, or none. */
+const glossOf = (place: number): { readonly Gloss__c: string; readonly Coat__c: string } => ({
+  Gloss__c: ['a', 'b', 'd', 'd', 'd'][place % 5] ?? 'd',
+  Coat__c: `coat${String(place)}`,
+});
+
 const SWATCH = "static void go() { begin('Swatch__c', 'Aim__c'); }";
 const TILE = "static void other() { begin('Tile__c', 'Aim__c'); }";
 const BOTH = { go: ['swatch', 'swatch.red'], other: ['tile', 'tile.brim'] };
@@ -217,7 +223,7 @@ describe('the columns that a helper makes of the keys of a map it is handed', ()
 
 describe('what a helper makes of a key of a map and of the record under it', () => {
   /** The settings of `Swatch__c` whose two fields make a name only together, and the two names. */
-  const halves = {
+  const warmAndCold = {
     Warm: { Of__c: 'Swatch__c', Aim__c: 'Hue', Coat__c: '__c' },
     Cold: { Of__c: 'Swatch__c', Aim__c: 'Red', Coat__c: '_Spare__c' },
   };
@@ -238,7 +244,7 @@ describe('what a helper makes of a key of a map and of the record under it', () 
     ],
   ])('goes together, in the loop %s', (_, members) => {
     // No other pair is made: `Red__c` is a field of the object, and is not named. No file defines the other field.
-    expect(named(members, halves)['go']).toEqual(['none.red_spare', 'swatch', 'swatch.hue']);
+    expect(named(members, warmAndCold)['go']).toEqual(['none.red_spare', 'swatch', 'swatch.hue']);
   });
 
   it('is known for the settings of each object, however many each bring a text of their own', () => {
@@ -257,6 +263,104 @@ describe('what a helper makes of a key of a map and of the record under it', () 
       go: ['swatch', 'swatch.blue', 'swatch.hue', 'swatch.red'],
       other: BOTH.other,
     });
+  });
+});
+
+describe('a condition on the record that a map holds under a key', () => {
+  const records = {
+    Mild: { Of__c: 'Swatch__c', Aim__c: 'Blue__c', Gloss__c: 'b' },
+    Bare: { Of__c: 'Swatch__c', Aim__c: 'Hue__c', Gloss__c: 'd' },
+    Cold: { Of__c: 'Tile__c', Aim__c: 'Crest__c', Gloss__c: 'd' },
+  };
+  const spare = (condition: string, otherwise = ''): string =>
+    `brims.add(rim); if (${condition}) { brims.add('Spare_' + rim); }${otherwise}`;
+  const inPlace = (body: string): readonly string[] => [
+    rims('= :name', 'rule.Aim__c')
+      .replace('Map<String, Tint_Rule__mdt> rims', 'String rims')
+      .replace('return tones; }', fills(body)[0]?.replace(/^.*?\{ /, '') ?? ''),
+    "static void go() { Database.query('SELECT ' + rims('Swatch__c', 'Aim__c') + ' FROM Swatch__c'); }",
+    "static void other() { Database.query('SELECT ' + rims('Tile__c', 'Aim__c') + ' FROM Tile__c'); }",
+  ];
+  const handed = (body: string): readonly string[] => [rims(), ...fills(body), SWATCH, TILE];
+  const only = ['none.spare_blue', 'swatch', 'swatch.blue', 'swatch.hue', 'swatch.red'];
+
+  it.each([
+    ['of a variable, in the method that fills the map', inPlace(spare("rule.Gloss__c == 'b'"))],
+    ['of a variable, in a helper that is handed the map', handed(spare("rule.Gloss__c == 'b'"))],
+    ['of the record that `get` gives', handed(spare("tones.get(rim).Gloss__c == 'b'"))],
+  ])('leaves out the keys of the records that it does not hold for, %s', (_, members) => {
+    // No record of `Tile__c` meets it, and what the code adds there is added for none.
+    expect(named(members, records)).toEqual({ go: only, other: ['tile', 'tile.brim', 'tile.crest'] });
+  });
+
+  it('leaves out the keys of the others where it does not hold', () => {
+    const body = spare("rule.Gloss__c == 'd'", " else { brims.add('Pale_' + rim); }");
+    const all = named(handed(body), records);
+    // The setting of the snapshot that holds no gloss is none of `d`.
+    expect(all['go']?.filter((one) => one.startsWith('none.'))).toEqual([
+      'none.pale_blue',
+      'none.pale_red',
+      'none.spare_hue',
+    ]);
+  });
+
+  it('leaves a search whole where nothing is added behind the columns', () => {
+    const members = [
+      rims(),
+      ...fills("brims.add(rim); if (rule.Gloss__c == 'b') { brims.add('toLabel(' + rim + ')' + rule.Coat__c); }"),
+      "static void other(String tail) { String brims = columnsIn(rims('Tile__c', 'Aim__c')); " +
+        "Search.query('FIND \\'' + tail + '\\' RETURNING Tile__c (' + brims + ' WHERE Crest__c != null)'); }",
+    ];
+    // A setting of the other object holds a column of this one, with a label.
+    const more = { ...records, Mild: { Of__c: 'Swatch__c', Aim__c: 'Brim__c', Coat__c: 'spare', Gloss__c: 'b' } };
+    expect(named(members, more)['other']).toEqual(['tile', 'tile.brim', 'tile.crest']);
+  });
+
+  it('keeps every column of a query of three such lists, whose settings hold the columns of each other', () => {
+    const hems = Array.from({ length: 30 }, (_, place) => `Hem_${String(place)}__c`);
+    // Each object holds some of them, with an alias or a label for a few, and the files mix those of all objects.
+    const groups = ['Swatch__c', 'Edge_a', 'Edge_b', 'Bare_a', 'Bare_b', 'Stray_a', 'Stray_b', 'Stray_c', 'Stray_d'];
+    const settings = groups.flatMap((of, group) =>
+      hems.flatMap((hem, place) =>
+        (place * 7 + group * 5) % 6 > 1
+          ? []
+          : [
+              [
+                `Mild_${String(1000 + (((group * 60 + place) * 17) % 113))}_${String(group)}`,
+                { Of__c: of, Aim__c: hem, ...glossOf(group * 3 + place) },
+              ] as const,
+            ],
+      ),
+    );
+    const begin =
+      'static String begin(String name, User tone, Boolean wide) { ' +
+      "String brims = columnsIn(rims(name, 'Aim__c')); String rim = ''; " +
+      "if (String.isNotEmpty(tone.Department)) { rim = columnsIn(rims('Edge_' + tone.Department, 'Aim__c')); } " +
+      "String tail = columnsIn(rims('Bare_' + tone.DefaultCurrencyIsoCode, 'Aim__c')); " +
+      "brims += String.isNotEmpty(rim) ? ', ' + rim : ' '; brims += String.isNotEmpty(tail) ? ', ' + tail : ' '; " +
+      "String text = 'SELECT ' + brims + ' FROM Swatch__c WHERE Red__c = null'; " +
+      "if (wide) { text += ' AND Blue__c = null'; } if (tone.IsActive) { text += ' AND Hue__c = null'; } return text; }";
+    const body =
+      "brims.add(rim); if (rule.Gloss__c == 'a') { brims.add('convertCurrency(' + rim + ') ' + rim + 'Spare'); } " +
+      "else if (rule.Gloss__c == 'b') { brims.add('toLabel(' + rim + ')' + rule.Coat__c + 'Spare'); }";
+    const all = namedByText(
+      reader,
+      [
+        rims(),
+        fills(body)[0] ?? '',
+        begin,
+        "static void go(User tone) { Database.query(begin('Swatch__c', tone, false)); }",
+      ],
+      undefined,
+      Object.fromEntries(settings),
+      {},
+      { ...OBJECTS, Swatch__c: [...OBJECTS.Swatch__c, ...hems] },
+    );
+    const asked = settings.filter(([, { Of__c: of }]) => !of.startsWith('Stray')).map(([, { Aim__c: hem }]) => hem);
+    const columns = [...new Set([...asked, 'Red__c', 'Hue__c'])].map(
+      (one) => `swatch.${one.toLowerCase().slice(0, -3)}`,
+    );
+    expect(all['go']).toEqual(['swatch', ...columns].sort());
   });
 });
 

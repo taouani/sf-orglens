@@ -978,6 +978,33 @@ function spreadItem(item: Piece[], how: 'each' | { readonly between: Texts }): P
 /** An empty text, which a condition can stand at. */
 const EMPTY: Piece = { k: 'chars', text: '', at: undefined };
 
+/**
+ * Each text of `made` followed by each of `fill`, what `String.join` makes of a list where `piece` stands. What the code
+ * adds to a list after the items of another stands behind it with the separator of the two (`separated`), which is none
+ * where nothing stands behind it: `String.join` puts one between two items only.
+ */
+function joinedList(made: Texts, fill: Texts, piece: Piece): Texts {
+  const between = piece.k === 'hole' && typeof piece.spread === 'object' ? piece.spread.between : [];
+  const signs = new Set(between.flatMap((text) => known(text) ?? []));
+  const isSign = (one: Piece | undefined): boolean => one?.k === 'chars' && one.text !== '' && signs.has(one.text);
+  const isNothing = (text: Text): boolean => text.every((one) => one.k === 'chars' && one.text === '');
+  if (signs.size === 0 || !fill.some(isNothing) || !made.some((text) => isSign(text.at(-1)))) return joined(made, fill);
+  const isBare = (one: Piece): boolean =>
+    one.k === 'chars' && one.text === '' && one.under === undefined && one.only === undefined;
+  const without = made.map((text): Text => (isSign(text.at(-1)) ? text.slice(0, -1) : text));
+  const ending = joined(without, fill.filter(isNothing)).map((text): Text => {
+    const left = text.filter((one) => !isBare(one));
+    return left.length === 0 ? [EMPTY] : left;
+  });
+  return distinct([
+    ...joined(
+      made,
+      fill.filter((text) => !isNothing(text)),
+    ),
+    ...ending,
+  ]);
+}
+
 /** The texts that `String.join` makes of a list of texts, with `between` between two items (decision record 0180). */
 export function separated(list: Texts, between: Texts): Texts {
   const all: Text[] = [];
@@ -1232,7 +1259,9 @@ export function inOneList(ways: Texts, start: Texts): Texts {
     const keys = keysOf(way);
     const begin = isOpenEnded(way) ? undefined : begins.find((all) => all.every((key, index) => key === keys[index]));
     const isMore = begin !== undefined && keys.length > begin.length;
-    const group = isMore ? JSON.stringify([begin, conditionsOf(way).map(conditionKey).sort()]) : itemKey(way);
+    const group = isMore
+      ? JSON.stringify([begin, strictest(conditionsOf(way)).map(conditionKey).sort()])
+      : itemKey(way);
     const known = made.get(group);
     const seen = added.get(group) ?? new Set<string>();
     if (isMore) {
@@ -1276,6 +1305,34 @@ function inOneItem(way: Text): Text {
     of === undefined || wraps.length < 2 ? item : [{ ...of, wraps: [...(of.wraps ?? []), wraps] }],
   );
   return [...before, ...listOf(all)];
+}
+
+/**
+ * Conditions without those that others of them imply: where a parameter is one of two names, and then the first of them,
+ * it is the first. So two records of one title go together where a third, of another title, holds a name of one of them.
+ */
+function strictest(conditions: readonly Condition[]): readonly Condition[] {
+  if (conditions.length < 2) return conditions;
+  const isPlainOne = ({ is, ofItem, ofEntry, ofText, putBy }: Condition): boolean =>
+    is && [ofItem, ofEntry, ofText, putBy].every((flag) => flag === undefined);
+  const sets = conditions.map((one) => (isPlainOne(one) ? new Set(one.values.map(lower)) : undefined));
+  const isLike = (a: Condition, b: Condition): boolean =>
+    a.param === b.param &&
+    a.record === b.record &&
+    a.asked === b.asked &&
+    a.ofHeld === b.ofHeld &&
+    a.folded === b.folded;
+  return conditions.filter((one, index) => {
+    const own = sets[index];
+    if (own === undefined) return true;
+    return !conditions.some((other, at) => {
+      const values = sets[at];
+      if (at === index || values === undefined || !isLike(one, other)) return false;
+      return (
+        (values.size < own.size || (values.size === own.size && at < index)) && [...values].every((v) => own.has(v))
+      );
+    });
+  });
 }
 
 /** Whether a way of a list stands for others, of which it does not say what they hold. */
@@ -1657,7 +1714,7 @@ export function withHeld(text: Text, heldLists: HeldLists): Texts {
       part.only === undefined && part.off === undefined
         ? kept
         : kept.map((one) => one.map((each) => ({ ...each, ...part })));
-    made = joined(made, under(madeLater(ofPart, piece.changed), piece.under ?? []));
+    made = joinedList(made, under(madeLater(ofPart, piece.changed), piece.under ?? []), piece);
   }
   return trimmedBeside(made);
 }
@@ -3363,6 +3420,26 @@ export function madeWhere(texts: Texts, conditions: readonly Condition[]): Texts
   return alike(made);
 }
 
+/**
+ * The texts that the code makes under conditions, where they hold the key of an entry of a map that a call gives: with
+ * those of the conditions that say which record is under the key (`isOfValue`), as the call knows it.
+ */
+export function ofKeysUnder(texts: Texts, conditions: readonly Condition[]): Texts {
+  const ofRecord = conditions.filter(({ param, record }) => record === true && !Number.isInteger(param));
+  if (ofRecord.length === 0) return texts;
+  return texts.flatMap((text) => {
+    const numbers = new Set(
+      text.flatMap((piece) =>
+        piece.k === 'hole' && piece.loop !== undefined && isKeyOf(piece) ? [isOfValue(piece.loop, []).param] : [],
+      ),
+    );
+    return under(
+      [text],
+      ofRecord.filter(({ param }) => numbers.has(param)),
+    );
+  });
+}
+
 /** The number of a variable that no code declares, on which `OF_NO_RECORD` has a condition that nothing meets. */
 const NOBODY = -1_000_000;
 
@@ -4933,15 +5010,17 @@ function ofRounds(text: Text, from: number): Text {
     const at = item.findIndex((piece) => isOfLoop(piece, from));
     const piece = item[at];
     if (piece?.k !== 'hole' || piece.spread !== 'each') return item;
+    const key = pieceKey(piece);
+    const isItself = (one: Piece): boolean => one === piece || (one.k === 'hole' && pieceKey(one) === key);
     const isBeside = (one: Piece): boolean =>
-      one === piece || (one.k === 'chars' && one.only === piece.only && one.off === piece.off);
+      isItself(one) || (one.k === 'chars' && one.only === piece.only && one.off === piece.off);
     if (!item.every(isBeside)) return item;
     const { loop, changed, without, wraps = [], ...hole } = piece;
     if (loop === undefined) return item;
-    const plain = (pieces: Text): Text => pieces.map((one) => (one === piece ? ITSELF : inWhole(unconditioned(one))));
-    const value = conditionsOf(item).find(({ param, record }) => record === true && param === loop + 0.5);
+    const plain = (pieces: Text): Text => pieces.map((one) => (isItself(one) ? ITSELF : inWhole(unconditioned(one))));
+    const value = valuesUnder(item, isOfValue(loop, []).param);
     const wrap: Wrap = {
-      ...(value === undefined ? {} : { values: value.values }),
+      ...(value === undefined ? {} : { values: value }),
       ...(without === undefined ? {} : { without }),
       ...(changed === undefined ? {} : { changed }),
       before: plain(item.slice(0, at)),
@@ -4952,6 +5031,14 @@ function ofRounds(text: Text, from: number): Text {
     return [{ ...hole, spread: 'list', ...(all.length === 0 ? {} : { wraps: all }) }];
   };
   return [...before, ...listOf(items.map(itemOf))];
+}
+
+/** The records that the conditions of a text with a number leave, all together: `undefined` where there is none. */
+function valuesUnder(text: Text, number: number): readonly string[] | undefined {
+  const all = conditionsOf(text).filter(({ param, record, is }) => record === true && is && param === number);
+  const [first, ...others] = all.map(({ values }) => values);
+  const sets = others.map((values) => new Set(values.map(lower)));
+  return sets.length === 0 ? first : first?.filter((name) => sets.every((set) => set.has(lower(name))));
 }
 
 /** The texts without the conditions that are `own`. */
@@ -5490,7 +5577,7 @@ function filled(text: Text, fills: readonly (Texts | undefined)[], at: Pos, move
     const fill = fills[index];
     if (fill !== undefined) {
       moveOn();
-      made = joined(made, isAmongItems(index) ? fill.map(asItems) : fill);
+      made = isAmongItems(index) ? joined(made, fill.map(asItems)) : joinedList(made, fill, piece);
       return;
     }
     if (isAmongItems(index + 1)) return;
@@ -6454,10 +6541,13 @@ const STARTS_A_VALUE = /^(?:(?:this|last|next)_(?:n_[a-z_]*:?)?|\d{4}-[\d-]*(?:t
 const IS_CURRENCY = /^[A-Z]{3}$/;
 
 /**
- * A comma of a select list with no name on one side of it, as `String.join` writes one between the items of a list that
- * a call gives no item and those that the code adds to it (`separated`, decision record 0263).
+ * A comma of a select list, or of the fields that a search returns of an object, with no name on one side of it, as
+ * `String.join` writes one between the items of a list that a call gives no item and those that the code adds to it
+ * (`separated`, decision record 0263).
  */
-const WITHOUT_A_NAME = beside(String.raw`(?<=(?:\bselect|,)\s*)(,)|(,)(?=\s*from\b)`);
+const WITHOUT_A_NAME = beside(
+  String.raw`(?<=(?:\bselect|,|\()\s*)(,)|(,)(?=\s*(?:\)|(?:from|where|using|order|limit|offset)\b))`,
+);
 
 /**
  * A text of a query that the reader does not know, with some values written in a form that it does (decision record

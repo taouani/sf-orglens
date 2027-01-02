@@ -174,6 +174,7 @@ import {
   withAField,
   withValues,
   ofEveryRound,
+  ofKeysUnder,
   offInside,
   ofNoPlaces,
   OTHERS,
@@ -3291,6 +3292,12 @@ interface ReadOfObject {
 }
 
 type RecordType = Extract<Type, { k: 'record' }>;
+
+/** A record of custom metadata that a map holds under the key of a round of a loop, with the number it is told by. */
+interface RecordOfKey {
+  readonly type: RecordType;
+  readonly subject: number;
+}
 
 /** One of what a record can be (`or`): a record, or one behind a name that was not followed. */
 type RecordWay = RecordType | Extract<Type, { k: 'beyond' }>;
@@ -7898,14 +7905,18 @@ class Resolver implements ApexResolver {
     const local = (one: Expr): Local | undefined =>
       one.kind === 'name' ? this.lookup(foldName(one.name.text)) : undefined;
     const held = this.heldNumber(expr);
-    const said = saidOf(
-      expr.kind === 'dot' ? [...texts, ...this.emptyIn(local(expr.target), expr.name)] : texts,
-      test,
-      held !== undefined
-        ? { item: held }
-        : expr.kind === 'dot'
-          ? { record: local(expr.target)?.subject }
-          : { item: local(expr)?.subject, always: local(expr)?.ofField === true },
+    const ofKey = expr.kind === 'dot' ? this.recordOfKey(expr.target) : undefined;
+    const said = this.saidOfKey(
+      ofKey,
+      saidOf(
+        expr.kind === 'dot' ? [...texts, ...this.emptyIn(local(expr.target), expr.name)] : texts,
+        test,
+        held !== undefined
+          ? { item: held }
+          : expr.kind === 'dot'
+            ? { record: local(expr.target)?.subject ?? ofKey?.subject }
+            : { item: local(expr)?.subject, always: local(expr)?.ofField === true },
+      ),
     );
     if (said.yes.length === 0 && said.no.length === 0) return undefined;
     if (held === undefined) return said;
@@ -8149,11 +8160,12 @@ class Resolver implements ApexResolver {
    * `rule.Is_Active__c` (`saidOfRecord`).
    */
   private saidOfFlag(expr: Extract<Expr, { kind: 'dot' }>): Holding | undefined {
-    if (expr.target.kind !== 'name') return undefined;
-    const local = this.lookup(foldName(expr.target.name.text));
-    if (local?.subject === undefined || local.type.k !== 'record' || local.type.object === undefined) return undefined;
-    const { object } = local.type;
-    const { subject } = local;
+    const local = expr.target.kind === 'name' ? this.lookup(foldName(expr.target.name.text)) : undefined;
+    const ofKey = this.recordOfKey(expr.target);
+    const type = local?.type ?? ofKey?.type;
+    const subject = local?.subject ?? ofKey?.subject;
+    if (subject === undefined || type?.k !== 'record' || type.object === undefined) return undefined;
+    const { object } = type;
     const names = this.schema.recordNames(object);
     const without = (value: string): Condition[] => {
       const field = { text: expr.name.text };
@@ -8161,7 +8173,60 @@ class Resolver implements ApexResolver {
       const left = met === undefined ? [] : names.filter((name) => !met.includes(name));
       return left.length === 0 ? [] : [{ param: subject, record: true, is: false, values: left, folded: true }];
     };
-    return { yes: without('true'), no: without('false') };
+    return this.saidOfKey(ofKey, { yes: without('true'), no: without('false') });
+  }
+
+  /**
+   * The record of custom metadata that an expression gives where it is the one that a map holds under the key of the round
+   * of a loop, as `tones.get(rim)` or a variable that holds it: with the number of the variable, or one of its own.
+   */
+  private recordOfKey(expr: Expr): RecordOfKey | undefined {
+    const local = expr.kind === 'name' ? this.lookup(foldName(expr.name.text)) : undefined;
+    if (expr.kind === 'name' ? local?.subject === undefined : expr.kind !== 'call') return undefined;
+    const type = local?.type ?? this.again(() => this.ev(expr).type);
+    if (type.k !== 'record' || type.object === undefined || !Resolver.ofMetadata(type)) return undefined;
+    if (type.ofRound === undefined && type.from === undefined) return undefined;
+    const ofRound = type.ofRound === undefined ? undefined : isOfValue(type.ofRound, []).param;
+    return { type, subject: local?.subject ?? ofRound ?? this.numbered() };
+  }
+
+  /**
+   * What a condition says of the record that a map holds under the key of a round, said of the round as well: that its
+   * key is one of those the map holds the other records under (decision record 0264). So what the code makes of the key
+   * where the condition holds is made of no other.
+   */
+  private saidOfKey(ofKey: RecordOfKey | undefined, said: Holding): Holding {
+    if (ofKey === undefined) return said;
+    const { type, subject } = ofKey;
+    const also = (all: readonly Condition[]): readonly Condition[] => {
+      const own = all.filter((one) => one.param === subject && one.record === true);
+      if (own.length === 0 || type.object === undefined) return all;
+      const names = (type.names ?? this.schema.recordNames(type.object)).filter((name) => name !== null);
+      const left = names.filter((name) => canHold([...own, isRecord(subject, name)]));
+      if (left.length === names.length) return all;
+      if (left.length === 0) return [...all, NEVER];
+      if (type.ofRound !== undefined) return [...all, isOfValue(type.ofRound, left)];
+      const ways = left.flatMap((name) => type.from?.get(foldName(name)) ?? [[]]);
+      const isRound = (one: Condition): boolean =>
+        one.record === true && one.is && one.ofEntry !== true && one.ofHeld !== true && one.param !== subject;
+      const [first = []] = ways;
+      const tied = first.filter(isRound).flatMap(({ param }): Condition[] => {
+        const values = ways.map((way) => way.find((one) => isRound(one) && one.param === param)?.values);
+        return values.includes(undefined)
+          ? []
+          : [
+              {
+                param,
+                record: true,
+                is: true,
+                values: [...new Set(values.flatMap((some) => some ?? []))],
+                folded: true,
+              },
+            ];
+      });
+      return [...all, ...tied];
+    };
+    return { yes: also(said.yes), no: also(said.no) };
   }
 
   /**
@@ -10602,7 +10667,7 @@ class Resolver implements ApexResolver {
       if (list === undefined) return;
       // Of a key of a map that the code can give another key, the item goes with that key only (decision record 0217).
       const can = under(more ?? unknown, conditions).filter((text) => canHold(conditionsOf(text)));
-      const ways = madeWhere(can, this.context.under ?? []);
+      const ways = ofKeysUnder(madeWhere(can, this.context.under ?? []), this.context.under ?? []);
       // An item of no record that leads here is added by none (decision record 0255).
       if (ways.length === 0 && more !== undefined && more.length > 0) return;
       const from = this.context.loops?.[local.depth ?? 0];
