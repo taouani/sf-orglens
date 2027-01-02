@@ -217,7 +217,7 @@ describe('the columns that a helper makes of the keys of a map it is handed', ()
 
 describe('what a helper makes of a key of a map and of the record under it', () => {
   /** The settings of `Swatch__c` whose two fields make a name only together, and the two names. */
-  const halves = {
+  const warmAndCold = {
     Warm: { Of__c: 'Swatch__c', Aim__c: 'Hue', Coat__c: '__c' },
     Cold: { Of__c: 'Swatch__c', Aim__c: 'Red', Coat__c: '_Spare__c' },
   };
@@ -238,7 +238,7 @@ describe('what a helper makes of a key of a map and of the record under it', () 
     ],
   ])('goes together, in the loop %s', (_, members) => {
     // No other pair is made: `Red__c` is a field of the object, and is not named. No file defines the other field.
-    expect(named(members, halves)['go']).toEqual(['none.red_spare', 'swatch', 'swatch.hue']);
+    expect(named(members, warmAndCold)['go']).toEqual(['none.red_spare', 'swatch', 'swatch.hue']);
   });
 
   it('is known for the settings of each object, however many each bring a text of their own', () => {
