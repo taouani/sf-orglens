@@ -277,6 +277,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0262](0262-a-command-that-reads-brings-an-older-database-up-to-date.md)            | A command that only reads brings a database of an older version up to date                                               | Accepted                                                               |            |
 | [0263](0263-a-class-that-uses-what-it-holds-is-read-for-each-use.md)                | A class that uses what its variables hold is read for each use                                                           | Accepted                                                               |            |
 | [0264](0264-what-the-code-keeps-or-asks-for-in-another-way-is-read.md)              | What the code keeps, or asks for, in another way is read                                                                 | Accepted                                                               |
+| [0265](0265-what-is-worked-out-of-a-text-is-kept-with-the-text.md)                  | What is worked out of a text is kept with the text                                                                       | Accepted                                                               |
 
 ## Writing a record
 
