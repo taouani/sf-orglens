@@ -2940,6 +2940,9 @@ export const OF_NO_RECORD: Texts = [
 const isOfNoRecord = (text: Text): boolean =>
   text.some((piece) => piece.under?.some((condition) => condition.param === NOBODY) === true);
 
+/** A condition that nothing meets, of a way that the code never goes: no variable has the number. */
+export const NEVER: Condition = { param: 2 ** 40, record: true, is: true, values: [], folded: true };
+
 /** What a condition of the code says where it holds (`yes`) and where it does not (`no`). */
 export interface Holding {
   readonly yes: readonly Condition[];

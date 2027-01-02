@@ -1216,17 +1216,19 @@ describe('a variable of a class that other code can fill', () => {
     ).toEqual({ ...known, ofhanded: [NOT_KNOWN] });
   });
 
-  it('is not followed where it is a property, global or offered by an annotation', () => {
+  it('is not followed where it is global or offered by an annotation, also as a property', () => {
     expect(
       fieldsRead([
-        "List<String> held { get; set; } { held = new List<String>{ 'Red__c' }; }",
+        "global List<String> held { get; set; } { held = new List<String>{ 'Red__c' }; }",
+        "List<String> kept { get; set; } { kept = new List<String>{ 'Red__c' }; }",
         "global List<String> everywhere = new List<String>{ 'Red__c' };",
         "@AuraEnabled public List<String> offered = new List<String>{ 'Red__c' };",
         read('ofheld', 'held'),
+        read('ofkept', 'kept'),
         read('ofeverywhere', 'everywhere'),
         read('ofoffered', 'offered'),
       ]),
-    ).toEqual({ ofheld: [NOT_KNOWN], ofeverywhere: [NOT_KNOWN], ofoffered: [NOT_KNOWN] });
+    ).toEqual({ ofheld: [NOT_KNOWN], ofkept: ['red'], ofeverywhere: [NOT_KNOWN], ofoffered: [NOT_KNOWN] });
   });
 
   it('can hold more where JSON can make an object of its class', () => {
