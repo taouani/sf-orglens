@@ -135,6 +135,23 @@ describe('a property that only keeps a value', () => {
     expect(named(uses, hue)).toEqual({ run: ['swatch', 'swatch.crest'], go: ['swatch.red'], other: ['swatch.blue'] });
   });
 
+  it('is read as a variable where it is a list or a map, also one that it fills when it is first asked for', () => {
+    const fill = "rims = new Map<String, String>{ 'Warm' => 'Red__c', 'Cold' => 'Blue__c' };";
+    const hue = [
+      `static Map<String, String> rims { get { if (rims == null) { ${fill} } return rims; } private set; }`,
+      'List<String> brims { get; set; }',
+      'public Hue(String name) { brims = new List<String>{ name }; }',
+      "public void run() { Database.query('SELECT ' + String.join(brims, ', ') + ' FROM Swatch__c'); }",
+      "public static void warm() { Database.query('SELECT ' + rims.get('Warm') + ' FROM Swatch__c'); }",
+    ];
+    expect(named(uses, hue)).toEqual({
+      warm: ['swatch', 'swatch.red'],
+      run: ['swatch'],
+      go: ['swatch.red'],
+      other: ['swatch.blue'],
+    });
+  });
+
   it('is not followed where its getter makes something else of it', () => {
     const hue = [
       'public String rim { get { return rim.reverse(); } set; }',

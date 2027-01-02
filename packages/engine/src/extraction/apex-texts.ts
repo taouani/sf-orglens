@@ -2109,6 +2109,23 @@ export const madeAt = (param: number, ...made: readonly string[]): Condition => 
   folded: false,
 });
 
+/** The most places of which a condition of the code says that one of them makes the object (`madeTogether`). */
+const MOST_PLACES = 32;
+
+/**
+ * Where the objects are made that hold one of some texts in a variable, as a condition (decision record 0264): what the
+ * code does only where the variable holds one of them goes with what the same places give the other variables. None,
+ * where one of the texts is not of a known place, or where the places are more than are told apart.
+ */
+export function madeTogether(texts: Texts): readonly Condition[] {
+  const [first, ...others] = texts.map((text) => conditionsOf(text).filter((one) => one.is && isPlace(one)));
+  return (first ?? []).flatMap((one) => {
+    const all = [one, ...others.map((more) => more.find(({ param }) => param === one.param))];
+    const values = new Set(all.flatMap((of) => of?.values ?? []));
+    return all.includes(undefined) || values.size > MOST_PLACES ? [] : [{ ...one, values: [...values] }];
+  });
+}
+
 /** What stands between the place of a `new` and that of the call for which it runs (`madeBy`). */
 export const FOR = '\u001F';
 
