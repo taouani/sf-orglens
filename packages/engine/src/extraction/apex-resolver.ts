@@ -264,6 +264,7 @@ import {
   OF_ONE_OBJECT,
   looksOf,
   madeWith,
+  ByText,
   joinedRight,
   outsideBrackets,
   partsAround,
@@ -1024,6 +1025,15 @@ const KEEPS_NAMES: ReadonlySet<string> = new Set(['tolowercase', 'touppercase', 
 
 /** The most texts of a query or a search that are kept as they were read. */
 const MOST_PARSED = 4096;
+/**
+ * Which of the texts that a text stands for are queries: each as the places of the parts it has among those that the text
+ * can be left without, or `all` for the text with the right words between its parts. `isWhole` where every part is in
+ * one of them.
+ */
+interface Readable {
+  readonly some: readonly (readonly number[] | 'all')[];
+  readonly isWhole: boolean;
+}
 
 /** The kinds of type that hold no list and no map, but for `Object` (`isObjectType`). */
 const TAKES_NO_LIST: ReadonlySet<Type['k']> = new Set([
@@ -3640,10 +3650,17 @@ class Resolver implements ApexResolver {
   private readonly asking: string[] = [];
   /** What each method does with a list or a map it is handed, by the place of the parameter (`handling`). */
   private readonly handled = new Map<MethodInfo, Map<number, Handling>>();
+  /** Which of the texts that a text stands for are read (`readableOf`), by the text. */
+  private readonly readable = {
+    soql: new ByText<Readable>(MOST_PARSED),
+    sosl: new ByText<Readable>(MOST_PARSED),
+  };
   /** What the texts that are no query look like (`looksOf`), by their kind, and no more than `MOST_PARSED`. */
   private readonly noQueries = new Set<string>();
   /** The texts that were read as a query or a search, by their kind and characters, and no more than `MOST_PARSED`. */
-  private readonly parsed = new Map<string, Query | Search | undefined>();
+  private readonly parsed = new Map<string, Query | Search>();
+  /** Those that could not be read as one, and no more than `MOST_PARSED`. */
+  private readonly unparsed = new Set<string>();
   /** How many questions of `handlingOf` were asked. */
   private asked = 0;
   /**
@@ -13486,51 +13503,73 @@ class Resolver implements ApexResolver {
     const text = offInside(all);
     const whole = this.parsedText(text, kind);
     if (whole.read !== undefined || !isFolded(text)) return [whole];
-    const read = (one: Text | undefined): ParsedText | undefined => {
-      if (one === undefined) return undefined;
-      const parsed = this.parsedText(one, kind);
-      if (parsed.read !== undefined) return parsed;
-      const right = joinedRight(one);
-      const again = right === one ? parsed : this.parsedText(right, kind);
-      return again.read === undefined ? undefined : again;
-    };
+    const parts = partsToLeaveOut(text);
+    // The same value is read for the method and again for each call, and which of its texts are queries is asked once.
+    const kept = this.readable[kind].get(text);
+    const { some, isWhole } = kept ?? this.readableOf(text, kind, parts);
+    if (kept === undefined) this.readable[kind].set(text, { some, isWhole });
+    const made = some.flatMap(
+      (one) =>
+        this.parsedRight(
+          one === 'all'
+            ? joinedRight(text)
+            : withParts(
+                text,
+                one.map((at) => parts[at] ?? []),
+              ),
+          kind,
+        ) ?? [],
+    );
+    return isWhole ? made : [...made, whole];
+  }
+
+  /** A text that is read as a query or a search, as it is or with the right words between its parts. */
+  private parsedRight(text: Text | undefined, kind: 'soql' | 'sosl'): ParsedText | undefined {
+    if (text === undefined) return undefined;
+    const parsed = this.parsedText(text, kind);
+    if (parsed.read !== undefined) return parsed;
+    const right = joinedRight(text);
+    const again = right === text ? parsed : this.parsedText(right, kind);
+    return again.read === undefined ? undefined : again;
+  }
+
+  /** Which of the texts that a text stands for are read (`parsedTexts`). */
+  private readableOf(text: Text, kind: 'soql' | 'sosl', parts: readonly (readonly Condition[])[]): Readable {
+    if (this.parsedRight(joinedRight(text), kind) !== undefined) return { some: ['all'], isWhole: true };
     // Most parts look the same to the reader, as one field after another: of a text that is no query with one of them,
     // it is none with the next one either.
-    const readWith = (some: typeof parts): ParsedText | undefined => {
+    const isRead = (some: readonly (readonly Condition[])[]): boolean => {
       const looks = `${kind} ${looksOf(text, some)}`;
-      if (this.noQueries.has(looks)) return undefined;
+      if (this.noQueries.has(looks)) return false;
       const one = withParts(text, some);
-      const found = read(one);
-      if (one === undefined || found !== undefined) return found;
+      if (one === undefined) return false;
+      if (this.parsedRight(one, kind) !== undefined) return true;
       if (this.noQueries.size >= MOST_PARSED) this.noQueries.clear();
       this.noQueries.add(looks);
-      return undefined;
+      return false;
     };
-    const right = read(joinedRight(text));
-    if (right !== undefined) return [right];
-    const parts = partsToLeaveOut(text);
     const around = partsAround(text);
-    const withAround = (some: typeof parts): typeof parts => [
-      ...new Set(some.flatMap((one) => [...(around.get(one) ?? []), one])),
-    ];
-    const taken: (typeof parts)[number][] = [];
-    const none = readWith([]);
-    const made = none === undefined ? [] : [none];
-    let isWhole = none !== undefined || parts.length > 0;
+    const places = new Map(parts.map((part, at) => [part, at]));
+    const some: number[][] = [];
+    const taken: (readonly Condition[])[] = [];
+    const tries = (others: readonly (readonly Condition[])[]): boolean => {
+      const all = [...new Set(others.flatMap((one) => [...(around.get(one) ?? []), one]))];
+      if (!isRead(all)) return false;
+      some.push(all.map((one) => places.get(one) ?? -1));
+      return true;
+    };
+    let isWhole = tries([]) || parts.length > 0;
     for (const [index, part] of parts.entries()) {
       const needed = madeWith(parts, part).filter((one) => one !== part);
       const before = parts.slice(Math.max(index - 1, 0), index);
-      const found =
-        readWith(withAround([...needed, part])) ??
-        (before.length === 0 ? undefined : readWith(withAround([...needed, ...before, part]))) ??
-        (taken.length === 0 ? undefined : readWith(withAround([...needed, ...taken, part])));
-      if (found === undefined) isWhole = false;
-      else {
-        made.push(found);
-        taken.push(part);
-      }
+      const isOne =
+        tries([...needed, part]) ||
+        (before.length > 0 && tries([...needed, ...before, part])) ||
+        (taken.length > 0 && tries([...needed, ...taken, part]));
+      if (isOne) taken.push(part);
+      else isWhole = false;
     }
-    return isWhole ? made : [...made, whole];
+    return { some, isWhole };
   }
 
   /**
@@ -17560,13 +17599,17 @@ class Resolver implements ApexResolver {
     if (reader === undefined || isWithoutItsPart(source)) return undefined;
     // Of a text that stands for others, each call of the method reads the same ones again.
     const key = `${kind} ${source}`;
-    if (this.parsed.has(key)) return this.parsed.get(key);
+    const before = this.parsed.get(key);
+    if (before !== undefined || this.unparsed.has(key)) return before;
     const read = (one: string): Query | Search | undefined =>
       kind === 'soql' ? reader.parseQuery(one) : reader.parseSearch(one);
     const plain = withPlainAliases(source);
     const made = read(source) ?? (plain === source ? undefined : read(plain));
-    if (this.parsed.size >= MOST_PARSED) this.parsed.clear();
-    this.parsed.set(key, made);
+    // Those that are no query are kept apart: a large value has many more of them, which would drive out the others.
+    const kept = made === undefined ? this.unparsed : this.parsed;
+    if (kept.size >= MOST_PARSED) kept.clear();
+    if (made === undefined) this.unparsed.add(key);
+    else this.parsed.set(key, made);
     return made;
   }
 

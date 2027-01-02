@@ -3326,6 +3326,86 @@ function isSameText(one: Text, other: Text): boolean {
   });
 }
 
+/** Whether two lists of conditions are the same, each condition at its place. */
+const areSame = (some: readonly Condition[] | undefined, others: readonly Condition[] | undefined): boolean =>
+  some === others ||
+  (some !== undefined &&
+    some.length === others?.length &&
+    some.every((one, index) => {
+      const other = others[index];
+      return one === other || (other !== undefined && conditionKey(one) === conditionKey(other));
+    }));
+
+/**
+ * Whether two texts are the same as a whole: their pieces with the conditions they are made under, and the parts they
+ * can be left without. The pieces of one part share the list of its conditions, and those of two parts do not.
+ */
+function isSameWhole(one: Text, other: Text): boolean {
+  if (one === other) return true;
+  if (one.length !== other.length) return false;
+  const parts = new Map<readonly Condition[] | undefined, readonly Condition[] | undefined>();
+  const taken = new Set<readonly Condition[] | undefined>();
+  const isSamePart = (only: readonly Condition[] | undefined, beside: readonly Condition[] | undefined): boolean => {
+    if (parts.has(only)) return parts.get(only) === beside;
+    if (taken.has(beside) || !areSame(only, beside)) return false;
+    parts.set(only, beside);
+    taken.add(beside);
+    return true;
+  };
+  return one.every((piece, index) => {
+    const beside = other[index];
+    return (
+      beside !== undefined &&
+      isSamePart(piece.only, beside.only) &&
+      (piece === beside ||
+        (roundOf(piece) === roundOf(beside) &&
+          areSame(piece.under, beside.under) &&
+          areSame(piece.apart, beside.apart) &&
+          isSamePiece(piece, beside)))
+    );
+  });
+}
+
+/** What `unconditioned` takes from a piece besides its conditions. */
+const roundOf = (piece: Piece): number | boolean | undefined => (piece.k === 'hole' ? piece.loop : piece.round);
+
+/**
+ * What was worked out of texts, by the whole of each (`isSameWhole`): the same value is read for a method and again for
+ * each of its calls, and its texts are made anew each time. No more than `most` are kept.
+ */
+export class ByText<T> {
+  private readonly all = new Map<string, { readonly text: Text; readonly made: T }[]>();
+  private size = 0;
+  private readonly most: number;
+
+  constructor(most: number) {
+    this.most = most;
+  }
+
+  get(text: Text): T | undefined {
+    return this.all.get(ByText.fromAfar(text))?.find((one) => isSameWhole(one.text, text))?.made;
+  }
+
+  set(text: Text, made: T): void {
+    if (this.size >= this.most) {
+      this.all.clear();
+      this.size = 0;
+    }
+    this.size += 1;
+    const key = ByText.fromAfar(text);
+    const same = this.all.get(key);
+    if (same === undefined) this.all.set(key, [{ text, made }]);
+    else same.push({ text, made });
+  }
+
+  /** What few texts share: how many pieces and how many characters a text has. */
+  private static fromAfar(text: Text): string {
+    let length = 0;
+    for (const piece of text) if (piece.k === 'chars') length += piece.text.length;
+    return `${String(text.length)} ${String(length)}`;
+  }
+}
+
 /**
  * The texts of a value of no more than are followed, each once (`toldApart`): most of them differ in their first pieces,
  * so they are held against each other, and no key of them is made.
