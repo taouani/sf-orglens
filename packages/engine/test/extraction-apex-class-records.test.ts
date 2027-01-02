@@ -215,6 +215,25 @@ describe('the records that a batch job is given', () => {
     ).toEqual({ execute: ['swatch.blue', 'swatch.red', 'update swatch'], start: ['swatch'] });
   });
 
+  it('are of that object in a local list or a map they are added to (decision record 0264)', () => {
+    const batch = (body: string, text = "String text = 'SELECT Id FROM Swatch__c';"): Record<string, string[]> =>
+      namedBy(
+        text,
+        'Database.QueryLocator start(Database.BatchableContext context) { return Database.getQueryLocator(text); }',
+        `void execute(Database.BatchableContext context, List<SObject> scope) { ${body} }`,
+      );
+    const list =
+      'List<SObject> swatches = new List<SObject>(); ' +
+      "for (SObject one : scope) { one.put('Red__c', null); swatches.add(one); } update swatches;";
+    const map =
+      'Map<Id, SObject> swatches = new Map<Id, SObject>(); ' +
+      "for (SObject one : scope) { one.put('Red__c', null); swatches.put(one.Id, one); } update swatches.values();";
+    const all = { execute: ['swatch.red', 'update swatch'], start: ['swatch'] };
+    expect(batch(list)).toEqual(all);
+    expect(batch(map)).toEqual(all);
+    expect(batch(list, "String text; Sorter() { text = 'SELECT Id FROM Swatch__c'; }")).toEqual(all);
+  });
+
   it('are not known where the query is not', () => {
     expect(
       namedBy(

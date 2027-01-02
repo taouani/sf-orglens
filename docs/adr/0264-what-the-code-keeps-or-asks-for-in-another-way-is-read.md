@@ -11,7 +11,7 @@
 
 ## Context
 
-Six things that a snapshot holds the answer to were read as not known, each with a warning or with names that the code
+Seven things that a snapshot holds the answer to were read as not known, each with a warning or with names that the code
 never puts together:
 
 - **A property.** `List<String> rims { get; set; }` holds what the code gives it as a variable does, and the code of
@@ -29,6 +29,9 @@ never puts together:
   helper puts the keys of the map into the text of a query. Each step was read alone, and together they were not known:
   the field that holds the column is named by a parameter, the records are asked for with a list of one text, a key is
   written twice into one text, and a map without an entry left some parts of what is written for each key.
+- **The records of a batch job in a list.** What `start` of a batch job gives back says the object of the records that
+  `execute` is handed, also where a variable of the class holds the text of the query. Where the code adds them to a
+  local list and updates the list, nothing said it any more.
 
 ## Decision
 
@@ -86,6 +89,18 @@ never puts together:
 10. **A query whose select list holds nothing**, since only a record that the snapshot does not hold would add a name to
     it, is read with a field that is not known in its place, so that its object and the fields of its conditions are
     named. It is read so only where no other text of the same query can be read.
+11. **The ways of a list of columns are one text.** What the settings hold for each of several names makes a way of the
+    list for each of them, and a query that holds three such lists would have as many texts as there are choices of one
+    way of each. So where `String.join` puts a comma between the items of a list that can be more than one way, and a
+    way holds more than one column, the ways become one text that names each column of them. A column that only some of
+    the ways hold stands there under the conditions of those ways, and goes with its comma where a call rules them out.
+    Ways that hold anything but columns, and ways of one column each, stay texts of their own.
+12. **A key goes with the record under it.** In a loop through the keys of a map that holds records of custom metadata,
+    what the code makes of the key, and of a field of the record that the map gives for the key, goes together only as
+    one entry of the map holds the two, also in a helper that is handed the map. The texts that differ only in what such
+    a record holds are of one form, as those that differ in a key are.
+13. **The records of a batch job** keep their object in a local list or a map that the code adds them to, also where a
+    variable of the class holds the text of the query that `start` gives back.
 
 **What stays.** Each of these is a limit that is known:
 
@@ -103,11 +118,14 @@ never puts together:
   `String name = Hue.class.getName();` does. Where both stand in one expression, it is.
 - A field that `get` names of a record that a parameter of the type `SObject` holds is not known.
 - A field that a parameter names and that the code writes only as a token, `Tint_Rule__mdt.Aim__c`, is not known.
-- Which of its records a helper that is handed a map takes with a key is not followed: a checkbox of the record chooses
-  no way for a key. So a text that the code makes of some columns is read for each, and names nothing that the columns
-  do not.
-- Where more than 16 records each bring a text of their own beside the column, as a label that holds another word for
-  each, some of the texts are not known, which adds a `possible` reference to the object at each call that reads them.
+- A condition on a field of the record that a map gives for a key, as `if (tones.get(rim).Gloss__c == 'a')`, leaves no
+  key out: what the code adds under it is read for each key. So a text that the code makes of some columns is read for
+  each, and names nothing that the columns do not.
+- In one method that fills a map under a key which `get` of a record names, `tones.put((String) rule.get(asked), rule)`,
+  and goes through its keys, a key goes with each of the records. A helper that is handed the map reads the two
+  together.
+- Of a map of texts that the code puts together of two fields of each record, a key goes with each of the texts, and a
+  part of what is made of them is not known.
 
 ## Consequences
 

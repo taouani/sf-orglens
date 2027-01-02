@@ -102,6 +102,7 @@ import {
   crossedAtCall,
   distinct,
   entriesOf,
+  type Entry,
   entryOf,
   valuesAt,
   either as eitherText,
@@ -201,6 +202,7 @@ import {
   isAnything,
   isAnywhere,
   isCrossed,
+  isOfValue,
   isHeldByObject,
   ofObject,
   ANY_OBJECT,
@@ -269,6 +271,7 @@ import {
   outsideBrackets,
   partsAround,
   partsToLeaveOut,
+  roundOfValue,
   replacedWith,
   withParts,
 } from './apex-texts.ts';
@@ -486,6 +489,11 @@ type Type =
        * record 0263).
        */
       readonly ofHeld?: { readonly number: number; readonly variable?: number; readonly isAll?: boolean };
+      /**
+       * Where a map that a call gives holds it under the key of a round of a loop: the number of the variable of the loop,
+       * by which the key goes with the record that is under it (`isOfValue`, decision record 0264).
+       */
+      readonly ofRound?: number;
       /**
        * Where only a text names the object, as of the records of `Database.query('SELECT Id FROM Invoice__c')`: DML on
        * them writes the object `probable` at most, as the text reads it (issue 173, decision record 0157).
@@ -5563,7 +5571,7 @@ class Resolver implements ApexResolver {
   private refine(declared: Type, actual: Type): Type {
     if (declared.k === 'record' && actual.k === 'record') {
       // A record of a custom metadata type that the code names keeps its names.
-      const isNamed = actual.names !== undefined || actual.ofHeld !== undefined;
+      const isNamed = [actual.names, actual.ofHeld, actual.ofRound].some((one) => one !== undefined);
       return declared.object === undefined || isNamed ? actual : declared;
     }
     // A row of a query with an aggregate function is an `SObject` too.
@@ -6682,6 +6690,7 @@ class Resolver implements ApexResolver {
       if (b.isOfNone === true) return a;
       if (a.ofHeld?.number !== b.ofHeld?.number)
         return this.eitherOf(Resolver.ofAnyHeld(a), Resolver.ofAnyHeld(b), conditions);
+      if (a.ofRound !== b.ofRound) return this.eitherOf(Resolver.ofNoRound(a), Resolver.ofNoRound(b), conditions);
     }
     // A record of a custom metadata type that is one of several named records, or any where the other way names none.
     if (a.k === 'record' && a.names !== undefined) {
@@ -6817,7 +6826,8 @@ class Resolver implements ApexResolver {
       return this.ofEntries(type.value, texts);
     }
     if (method === 'keyset') {
-      return { type: { k: 'list', of: type.key, coll: 'set' }, list: entriesOf(list, { part: 'key' }) };
+      const entry: Entry = { part: 'key', ...(type.value.k === 'record' ? { ofRecords: true } : {}) };
+      return { type: { k: 'list', of: type.key, coll: 'set' }, list: entriesOf(list, entry) };
     }
     if (method !== 'values') return undefined;
     const values = entriesOf(list, { part: 'value' });
@@ -9364,12 +9374,13 @@ class Resolver implements ApexResolver {
     subject: number | undefined,
   ): (readonly Condition[])[] {
     const askedOf = this.askedOf(record);
-    const { ofHeld } = record;
+    const { ofHeld, ofRound } = record;
     const isOne = (names: readonly string[]): readonly Condition[] => [
       ...(subject === undefined
         ? []
         : [{ param: subject, record: true as const, is: true, values: names, folded: true }]),
       ...(ofHeld === undefined || ofHeld.variable !== undefined ? [] : [holdsOneOf(ofHeld.number, names)]),
+      ...(ofRound === undefined ? [] : [isOfValue(ofRound, names)]),
       ...askedOf(names),
     ];
     const { from } = record;
@@ -10570,8 +10581,9 @@ class Resolver implements ApexResolver {
       // An item of no record that leads here is added by none (decision record 0255).
       if (ways.length === 0 && more !== undefined && more.length > 0) return;
       const from = this.context.loops?.[local.depth ?? 0];
-      const item = from === undefined ? ways : ofEveryRound(ways, from);
-      const made = this.added(name, local, list, joined([OWN], items ? asLists(item) : asItem(loosened(item))));
+      // As an item of a list, one of a round keeps which entry of a map it is made of (`Wrap.values`).
+      const item = items ? asLists(ways) : asItem(loosened(ways));
+      const made = this.added(name, local, list, joined([OWN], from === undefined ? item : ofEveryRound(item, from)));
       const all = alone ? made : eitherText([list, made]);
       texts.set(local, from === undefined ? all : ofEveryRound(all, from));
     };
@@ -13432,7 +13444,9 @@ class Resolver implements ApexResolver {
           return [{ object: from.text, name, pair, isApart }];
         });
       });
-      return { objects: reads.length === 0 ? [''] : reads.map((one) => one.object.text), pairs };
+      // Of a text that is no query, as one whose select list holds nothing, the object can still be known.
+      const from = reads.length === 0 ? [Resolver.objectAfterFrom(put)?.name ?? ''] : [];
+      return { objects: [...from, ...reads.map((one) => one.object.text)], pairs };
     });
     // An optional part of a text has the conditions of the whole text too: another text says whether they go together.
     const apart = new Set(
@@ -14755,8 +14769,9 @@ class Resolver implements ApexResolver {
     through?: ObjectReached,
     ofClass?: Pos,
   ): Texts | null | undefined {
-    if (this.context.uses !== undefined) return [heldList(variable, key, through)];
-    if (this.isAside()) return undefined;
+    const { learnsFor, uses } = this.context;
+    if (uses !== undefined || learnsFor === 'calls') return [heldList(variable, key, through)];
+    if (learnsFor === undefined && this.isAside()) return undefined;
     const list = this.heldThere(variable, key, () => undefined, at);
     if (list === null) return list;
     if (through === undefined && this.areSomeOfCalls(variable, list)) {
@@ -15436,7 +15451,14 @@ class Resolver implements ApexResolver {
       )
         continue;
       const name = known(text);
-      if (name === undefined) return left === undefined ? type : { ...type, ofHeld: left };
+      if (name === undefined) {
+        const ofRound = texts.length === 1 ? roundOfValue(text) : undefined;
+        return {
+          ...type,
+          ...(left === undefined ? {} : { ofHeld: left }),
+          ...(ofRound === undefined ? {} : { ofRound }),
+        };
+      }
       names.set(foldName(name), name);
       from.set(foldName(name), [...(from.get(foldName(name)) ?? []), conditionsOf(text)]);
     }
@@ -15464,6 +15486,12 @@ class Resolver implements ApexResolver {
   /** What stands for the records that the calls of the method that is reported say (`RecordType.ofHeld`). */
   private static leftOfRecords({ ofHeld }: RecordType): Texts {
     return ofHeld?.variable === undefined ? [] : textsOfOne([heldByCalls(ofHeld.variable)]);
+  }
+
+  /** A record of which nothing says under which key of a map it is (`RecordType.ofRound`). */
+  private static ofNoRound(type: RecordType): RecordType {
+    const { ofRound, ...rest } = type;
+    return ofRound === undefined ? type : rest;
   }
 
   /** A record of which the calls do not say which a variable of their object holds (`RecordType.ofHeld`). */
