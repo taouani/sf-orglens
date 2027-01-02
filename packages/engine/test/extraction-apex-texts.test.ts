@@ -32,6 +32,7 @@ import {
   madeTogether,
   madeWith,
   MOST_HELD,
+  MOST_PAIRS,
   MOST_PIECES,
   MOST_TEXTS,
   nameIn,
@@ -511,7 +512,7 @@ describe('a text of Apex', () => {
         heldText(`Hob${String(index)}__c`, at, [of(3, ...[0, 20, 40].map((start) => `lamp${String(start + index)}`))]),
       );
       const lamps = held(60, 'Glow', 3);
-      expect(lamps.length * homes.length).toBeGreaterThan(MOST_HELD);
+      expect(lamps.length * homes.length).toBeGreaterThan(MOST_PAIRS);
       expect(eachWithEach(lamps, homes)).toHaveLength(60);
       expect(joined(lamps, homes)).toEqual(eachWithEach(lamps, homes));
       expect(known(joined(lamps, homes)[45] ?? [])).toBe('Glow45__cHob5__c');
@@ -654,7 +655,7 @@ describe('a text of Apex', () => {
       const many = (name: string): Text[] =>
         Array.from({ length: 40 }, (_, index) =>
           heldText(`${name}${String(index)}__c`, at, [
-            of(3, ...numbered(500, (record) => `Lamp${String(index * 500 + record)}`)),
+            of(3, ...numbered(2_000, (record) => `Lamp${String(index * 2_000 + record)}`)),
           ]),
         );
       expect(joined(many('Glow'), many('Tally')).map(read)).toEqual([
@@ -685,18 +686,18 @@ describe('a text of Apex', () => {
       const inTurn = held(32, 'Glow').map((one, index) => (index % 2 === 0 ? one : (elsewhere(32)[index] ?? one)));
       const tallies = held(32, 'Tally');
       // Two values of exactly as many pairs go each with each in the order of the first value, not by its forms.
-      expect(inTurn.length * tallies.length).toBe(MOST_HELD);
+      expect(inTurn.length * tallies.length).toBe(MOST_PAIRS);
       expect(joined(inTurn, tallies)).toEqual(eachWithEach(inTurn, tallies));
       expect(known(joined(inTurn, tallies)[32] ?? [])).toBe('Taper1__cTally0__c');
       // So do two forms of exactly as many pairs, in two values of more pairs.
       const more = [...held(32, 'Glow'), ...literals(1)];
       expect(joined(more, tallies)).toEqual(eachWithEach(more, tallies));
-      expect(joined(more, tallies)).toHaveLength(MOST_HELD + 32);
+      expect(joined(more, tallies)).toHaveLength(MOST_PAIRS + 32);
       // A call that makes exactly as many texts makes them in the order of the texts of the method, not by its forms.
       const inTurnName = (index: number): string => `${index % 2 === 0 ? 'Glow' : 'Taper'}${String(index)}__c`;
       const once = inTurn.map((one): Text => [...one, ...holeText(undefined, 'text', 0)]);
       expect(usedAt(once, call, [tallies]).map(known)).toEqual(
-        numbered(MOST_HELD, (index) => `${inTurnName(Math.floor(index / 32))}Tally${String(index % 32)}__c`),
+        numbered(MOST_PAIRS, (index) => `${inTurnName(Math.floor(index / 32))}Tally${String(index % 32)}__c`),
       );
       // So does a form of the method that makes exactly as many, in a call that makes more: its texts take each text
       // of the argument in the order of the argument, not by the forms of the argument.
@@ -705,7 +706,7 @@ describe('a text of Apex', () => {
         [...literalText({ line: 1, column: 1 }, 'Id,'), ...holeText(undefined, 'text', 0)],
       ];
       expect(usedAt(withAlone, call, [inTurn]).map(known)).toEqual([
-        ...numbered(MOST_HELD, (index) => `Glow${String(Math.floor(index / 32))}__c${inTurnName(index % 32)}`),
+        ...numbered(MOST_PAIRS, (index) => `Glow${String(Math.floor(index / 32))}__c${inTurnName(index % 32)}`),
         ...numbered(32, (index) => `Id,${inTurnName(index)}`),
       ]);
       // A call that makes more: a form of an argument that makes exactly as many pairs with the texts of a form of
@@ -717,7 +718,7 @@ describe('a text of Apex', () => {
       ]);
       expect(usedAt(twice, call, [tallies, literals(2)]).map(known)).toEqual(
         numbered(
-          2 * MOST_HELD,
+          2 * MOST_PAIRS,
           (index) =>
             `Glow${String(Math.floor(index / 64))}__cTally${String(Math.floor(index / 2) % 32)}__cL${String(index % 2)}`,
         ),

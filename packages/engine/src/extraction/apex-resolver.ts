@@ -6700,6 +6700,19 @@ class Resolver implements ApexResolver {
     return this.eitherOf(a, b, conditions);
   }
 
+  /**
+   * `eitherType` of every one of several types, in their order. Of more than a few, each half is put together first, so
+   * that the texts that name many objects are told apart a few times and not once for each object.
+   */
+  private eitherOfAll(types: readonly Type[]): Type | undefined {
+    const half = types.length > MOST_TEXTS ? Math.ceil(types.length / 2) : 0;
+    const parts = half === 0 ? types : [types.slice(0, half), types.slice(half)].map((some) => this.eitherOfAll(some));
+    let type: Type | undefined;
+    for (const one of parts)
+      type = type === undefined || one === undefined ? (type ?? one) : this.eitherType(type, one);
+    return type;
+  }
+
   /** `eitherType` of what no relationship to several objects gives. */
   private eitherOf(a: Type, b: Type, conditions: readonly [readonly Condition[], readonly Condition[]]): Type {
     if (isNull(a)) return namedUnder(b, conditions[1]);
@@ -13473,13 +13486,9 @@ class Resolver implements ApexResolver {
       for (const filled of one.put.filled) if (filled.at !== undefined) read?.add(placeKey(filled.at));
       for (const { text } of 'from' in one.read ? one.read.from : []) objects.add(foldName(text));
     }
-    let type: Type | undefined;
-    for (const one of texts) {
-      const found = this.readText(one, kind, binds, sink, read, objects);
-      type = type === undefined ? found : this.eitherType(type, found);
-    }
+    const types = texts.map((one) => this.readText(one, kind, binds, sink, read, objects));
     if (read !== undefined) this.namesNotRead(texts, kind, sink);
-    return type;
+    return this.eitherOfAll(types);
   }
 
   /**

@@ -373,14 +373,14 @@ export type Texts = readonly Text[];
  * and in the conditions they are made under, count once (`formOf`, decision record 0220).
  */
 export const MOST_TEXTS = 16;
-/** The most texts of one form a value is followed as (decision records 0220 and 0264). */
+/** The most texts of one form a value is followed as (decision records 0220 and 0266). */
 export const MOST_HELD = 4096;
 /**
  * The most pairs of texts that are put together each with each (`joined`), where each side is more than one text.
  * Beyond them, the texts that metadata holds on one side are not held against those of the other, each with each, and
  * of the pairs that a record ties as many are made (`paired`, decision record 0220).
  */
-const MOST_PAIRS = 1024;
+export const MOST_PAIRS = 1024;
 /** The most texts that are made of two values, where one of them is one text, and where neither is. */
 const mostOf = (isBesideOne: boolean): number => (isBesideOne ? MOST_HELD : MOST_PAIRS);
 /**
@@ -4952,7 +4952,7 @@ function paired(first: Texts, second: Texts): Texts {
   };
   for (const mine of left.forms) {
     for (const theirs of right.forms) {
-      if (mine.texts.length * theirs.texts.length <= MOST_PAIRS) {
+      if (mine.texts.length * theirs.texts.length <= mostOf(mine.texts.length === 1 || theirs.texts.length === 1)) {
         for (const one of mine.texts) {
           for (const other of theirs.texts) if (put(first[one], second[other])) return cutShort(made.texts);
         }
@@ -5490,7 +5490,7 @@ function usedWith(
     const kept: Text[] = [];
     let whole = true;
     for (const form of sideOf(fill).forms) {
-      if (form.texts.length * count <= MOST_PAIRS) {
+      if (form.texts.length * count <= mostOf(form.texts.length === 1 || count === 1)) {
         for (const index of form.texts) kept.push(fill[index] ?? []);
       } else {
         whole = false;

@@ -407,14 +407,14 @@ packages/cli   the `orglens` binary                            imports only `@sf
   variable holds a record that holds it, so the texts of two fields read on one variable go together only as one record
   holds them. A call drops such a condition on a variable of the method it calls and keeps one on the caller's, and a
   variable declared before a loop drops those on the variables of the loop (decision record 0171). A value is followed
-  as at most 16 forms of texts, as at most 1,024 texts of one form, which differ only in what metadata holds, as the
-  texts the records of a type hold in one field, and as at
-  most 1,048,576 pieces in all. Two values of more than 1,024 pairs are put together by their forms: the texts of two
-  forms of that many pairs or fewer each with each, and of two forms of more, two texts where one record makes both, and
-  a text beside a part that is not known, which stands for the texts of the other form (`formOf`, `paired` and `standIn`
-  of `extraction/apex-texts.ts`, decision record 0220). Where a value would be more, and is at most 256 texts, those
-  that lack some parts of another one are one text with it: a query that the code puts together of parts it can leave
-  out is read with every part (`folded`), each of which keeps the conditions it is made under (`Part`), and a call that
+  as at most 16 forms of texts, as at most 4,096 texts of one form (decision record 0266), which differ only in what
+  metadata holds, as the texts the records of a type hold in one field, and as at most 1,048,576 pieces in all. Two
+  values of several texts each that are more than 1,024 pairs are put together by their forms: the texts of two forms of
+  that many pairs or fewer each with each, and of two forms of more, two texts where one record makes both, and a text
+  beside a part that is not known, which stands for the texts of the other form (`formOf`, `paired` and `standIn` of
+  `extraction/apex-texts.ts`, decision record 0220). Where a value would be more, and is at most 256 texts, those that
+  lack some parts of another one are one text with it: a query that the code puts together of parts it can leave out is
+  read with every part (`folded`), each of which keeps the conditions it is made under (`Part`), and a call that
   leaves a part out names nothing in it. Of a value that is more still, the first texts are kept with their conditions,
   in turn one for each set of conditions on the parameters (`firstForms`). What is worked out of a text, a piece of it
   or a condition, as its key, is a private field of that object and no entry of a map beside it (`notesOn`, decision

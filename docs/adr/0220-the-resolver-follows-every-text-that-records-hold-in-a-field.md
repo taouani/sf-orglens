@@ -15,8 +15,10 @@
   loop through one are followed within the same limits
 - Changed by: [0239](0239-the-keys-of-a-map-of-lists-are-texts-and-each-goes-with-its-list.md), in points 1, 2 and 5:
   what is kept of a value that is cut keeps its conditions on a variable, and a list is of one form however many items
-  of a form it holds; and [0255](0255-a-name-stays-with-the-query-that-the-code-puts-it-in.md), in points 1
-  and 2: where a value is more than is followed, the texts that lack some parts of another one are one text with it
+  of a form it holds; and [0255](0255-a-name-stays-with-the-query-that-the-code-puts-it-in.md), in points 1 and 2: where
+  a value is more than is followed, the texts that lack some parts of another one are one text with it; and
+  [0266](0266-up-to-4096-texts-of-one-form-are-followed.md), in points 2, 5 and 6: up to 4,096 texts of one form are
+  followed, and as many pairs of texts that one record ties
 
 ## Context
 
