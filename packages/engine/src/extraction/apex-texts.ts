@@ -1867,6 +1867,8 @@ export interface Reader {
   readonly member: string;
   /** Whether the code keeps the object for all its uses, so that what others give it can be that of another one. */
   readonly isShared: boolean;
+  /** The member that makes the object, which gives each of them what it does not take of its parameters. */
+  readonly maker: string | undefined;
 }
 
 /**
@@ -1905,7 +1907,8 @@ function heldByObject(
   // What a method gives each object that it makes for a call is of the one of this call too (`madeFor`), and an object
   // of which nothing says the call can be that of any.
   const isOfSame = (place: string): boolean =>
-    made !== undefined && (isFrom(made, place) || (isFrom(place, made) && through?.isMaker !== true));
+    made !== undefined &&
+    (isFrom(made, place) || (isFrom(place, made) && through?.isMaker !== true) || isOfSomeKey(place, made));
   const isOfEach = (place: string | undefined): boolean => place !== undefined && isOfSame(place);
   const isOfOther = ({ member, place }: Giver): boolean =>
     !isOfEach(place) &&
@@ -1926,8 +1929,12 @@ function heldByObject(
   const standing = (item: Text, givers: readonly Giver[]): Text => {
     const isOfClass = ofClass !== undefined && givers.every(({ place }) => place === undefined);
     const there = isOfClass ? (placed([item], ofClass)[0] ?? item) : item;
+    // One object is kept under a key, which each member that says the key gives something.
+    const isOfKey = made?.includes(`${FOR}${KEY}`) === true;
     const isSure = ({ member, place }: Giver): boolean =>
-      member === reader?.member || (reader?.isShared === false && (place === made || isOfEach(place)));
+      member === reader?.member ||
+      (place === made && (isOfKey || reader?.isShared === false)) ||
+      (reader?.isShared === false ? isOfEach(place) : member === reader?.maker && place === withoutKey(made ?? ''));
     const isOfUse = reader === undefined || givers.length === 0 || givers.some(isSure);
     return isOfUse ? there : there.map((piece) => (piece.k === 'chars' ? { ...piece, byOther: true } : piece));
   };
@@ -2108,6 +2115,12 @@ export const keptUnder = (place: string, key: string): string =>
 
 /** The place of an object without the key it is kept under. */
 const withoutKey = (made: string): string => made.slice(0, `${made}${FOR}${KEY}`.indexOf(`${FOR}${KEY}`));
+
+/**
+ * Whether an object that is kept under a key can be one of those that the calls of a method make, of which nothing says
+ * which (`givenByCalls`).
+ */
+const isOfSomeKey = (place: string, made: string): boolean => place.endsWith(FOR) && made.startsWith(`${place}${KEY}`);
 
 /** Whether two places can be of one object: one of them can be kept under any key. */
 export const canBeOfOne = (one: string, other: string): boolean =>
@@ -4218,11 +4231,11 @@ export function othersAt(texts: Texts, place: Pos): Texts {
  */
 export type Shown = 'whole' | 'handed' | { readonly likes: readonly Like[] } | undefined;
 
-/** The parts of a text in a row, `undefined` for one that is not known (`Shown`). */
-export type Like = readonly (string | undefined)[];
+/** The parts of a text in a row, `undefined` for one that is not known, or `null` for a value that is `null` (`Shown`). */
+export type Like = readonly (string | undefined)[] | null;
 
 /** Whether a text can be one of the form `like` (`Shown`), of which the letters have the case that is written unless `folds`. */
-function isLike(text: string, like: Like, folds: boolean): boolean {
+function isLike(text: string, like: NonNullable<Like>, folds: boolean): boolean {
   if (![text, ...like].every((one) => one === undefined || isPlain(one))) return true;
   const form = like.map((one) => (one === undefined ? '[^]*' : one.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'))).join('');
   return new RegExp(`^${form}$`, folds ? 'i' : '').test(text);
@@ -4230,9 +4243,11 @@ function isLike(text: string, like: Like, folds: boolean): boolean {
 
 /** Whether a condition can hold where a call gives its parameter a text of the form `like`. */
 const canHoldFor = (condition: Condition, like: Like): boolean =>
-  !condition.is ||
-  condition.ofText === true ||
-  condition.values.some((one) => isLike(one, like, condition.folded || condition.asked === true));
+  like === null
+    ? holdsForNull(condition)
+    : !condition.is ||
+      condition.ofText === true ||
+      condition.values.some((one) => isLike(one, like, condition.folded || condition.asked === true));
 
 /**
  * The texts that a call gives a parameter, as the method makes them of what the call gives it: an item of a list, or a text
@@ -4731,7 +4746,8 @@ function fitting(
       (condition) =>
         condition.asked === true &&
         !condition.is &&
-        (likes === undefined || likes.every((like) => condition.values.some((one) => isLike(one, like, true)))),
+        (likes === undefined ||
+          likes.every((like) => like === null || condition.values.some((one) => isLike(one, like, true)))),
     );
     // A call that gives `null` gives no text, and `null` is one of the values only where the method asks for it.
     if (given.length === 0) {

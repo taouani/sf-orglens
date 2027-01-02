@@ -122,6 +122,67 @@ describe('an object that a static map keeps under a key', () => {
   });
 });
 
+describe('an object that code asks the map for itself', () => {
+  const ROWS = 'SObject one; public Spool(SObject some) { one = some; } public void save() { insert one; }';
+  const fills = (method: string, body: string): string => `public static void ${method} { ${body} }`;
+
+  it('holds what the calls of a method give it that only puts objects into the map', () => {
+    const load = fills(
+      'load(List<String> names)',
+      "for (String name : names) kept.put(name, new Spool(name).add('Hue__c'));",
+    );
+    const sorter = [
+      "static void on() { Spool.load(new List<String>{ 'Swatch__c' }); }",
+      "static void go() { Spool.kept.get('Swatch__c').run(); }",
+    ];
+    expect(namedBy(sorter, spool(load))).toEqual({ go: ['swatch', 'swatch.hue'] });
+    const puts = fills('puts(String key, SObject some)', 'kept.put(key, new Spool(some));');
+    const saves = [
+      "static void on() { Spool.puts('warm', new Swatch__c()); }",
+      "static void go() { Spool.kept.get('warm').save(); }",
+    ];
+    expect(namedBy(saves, spool(ROWS, puts))['go']).toEqual(['insert swatch']);
+  });
+
+  it.each([
+    ['two keys of one map', 'kept.put(name, own); kept.put(second, own);', 'kept'],
+    ['a key of each of two maps', 'kept.put(name, own); spare.put(second, own);', 'spare'],
+  ])('is one under %s', (_, puts, map) => {
+    const spare = 'static Map<String, Spool> spare = new Map<String, Spool>();';
+    const load = fills('load(String name, String second)', `Spool own = new Spool(name); ${puts}`);
+    const ways = [
+      ['kept', 'Swatch__c', map, 'warm'],
+      [map, 'warm', 'kept', 'Swatch__c'],
+    ] as const;
+    for (const [first, key, other, second] of ways) {
+      const sorter = [
+        `static void on() { Spool.load('Swatch__c', 'warm'); Spool.${first}.get('${key}').add('Red__c'); }`,
+        `static void go() { Spool.${other}.get('${second}').run(); }`,
+      ];
+      expect(namedBy(sorter, spool(spare, load))).toEqual({ go: SWATCH });
+    }
+  });
+});
+
+describe('a field that the object of a key lacks', () => {
+  it('is one that it lacks where another use of its key gives it', () => {
+    const sorter = [
+      "static void on() { Spool.of('Swatch__c').add('Brim__c'); }",
+      "static void go() { Spool.of('Swatch__c').run(); }",
+    ];
+    expect(namedBy(sorter, spool(ASKS))).toEqual({ go: ['none.brim', 'swatch'] });
+  });
+
+  it('is one that it lacks where the method that keeps the objects gives it each of them', () => {
+    const of = ASKS.replace('new Spool(name)', "new Spool(name).add('Brim__c')");
+    const sorter = [
+      "static void go() { Spool.of('Swatch__c').run(); }",
+      "static void other() { Spool.of('Tile__c').run(); }",
+    ];
+    expect(namedBy(sorter, spool(of))).toEqual({ go: ['none.brim', 'swatch'], other: TILE });
+  });
+});
+
 describe('the one object that code keeps for all its uses', () => {
   const on = 'public Spool on(String name) { chosen = name; return this; }';
   const uses = (spools: string, field: string): string[] => [

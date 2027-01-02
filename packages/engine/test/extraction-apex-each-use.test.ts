@@ -363,6 +363,32 @@ describe('a method of such a class that no use calls', () => {
   });
 });
 
+describe('a constructor that runs such a query, and that no code of the snapshot calls', () => {
+  const hue = (constructor: string): string[] => [
+    'public virtual class Hue {',
+    'String chosen; String rim;',
+    "public Hue(String name) { chosen = name; rim = 'Brim__c'; }",
+    `${constructor} { chosen = 'Swatch__c'; rim = 'Red__c'; run(); }`,
+    "public void run() { Database.query('SELECT ' + rim + ' FROM ' + chosen); }",
+    '}',
+  ];
+  const USE = "static void go() { new Hue('Tile__c').run(); }";
+
+  it.each([
+    ['a page makes its controller with', 'public Hue()', {}],
+    ['a page makes an extension with', 'public Hue(ApexPages.StandardController some)', {}],
+    ['a class that extends it runs', 'public Hue()', { Tone: ['public class Tone extends Hue { }'] }],
+  ])('is said by the class where it is one that %s, and a use says what is its own', (_, constructor, more) => {
+    const named = namedBy([USE], { Hue: hue(constructor), ...more });
+    expect(named).toEqual({ go: ['tile', 'tile.brim'], run: ['swatch', 'swatch.red'] });
+  });
+
+  it('says nothing where code outside cannot call it', () => {
+    const named = namedBy([USE], { Hue: hue('private Hue()') });
+    expect(named).toEqual({ go: ['tile', 'tile.brim'] });
+  });
+});
+
 describe('what the class itself gives each of its objects', () => {
   const named = (
     held: string,

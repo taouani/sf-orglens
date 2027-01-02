@@ -319,6 +319,35 @@ describe('the name of a record that the code gives the object', () => {
   });
 });
 
+describe('a variable of the class that a method is handed', () => {
+  const uses = (gives: string, more: string): string[] => [
+    `String rim${gives}`,
+    more,
+    "void go() { Database.query('SELECT ' + chosen(rim) + ' FROM Swatch__c'); }",
+  ];
+  const BOTH = { go: ['swatch', 'swatch.blue', 'swatch.red'] };
+
+  it.each([
+    ['`? :`', "static String chosen(String one) { return one == null ? 'Red__c' : one; }"],
+    ['`if`', "static String chosen(String one) { if (one != null) return one; return 'Red__c'; }"],
+    [
+      '`switch`',
+      "static String chosen(String one) { switch on one { when null { return 'Red__c'; } when else { return one; } } }",
+    ],
+  ])('can be `null`, for which the method has a name, with %s', (_, chosen) => {
+    expect(namedBy([...uses(';', "void on() { rim = 'Blue__c'; }"), chosen])).toEqual(BOTH);
+    expect(namedBy([...uses(" = 'Blue__c';", 'void on() { rim = null; }'), chosen])).toEqual(BOTH);
+  });
+
+  it('is more than the texts that the class gives it, where the code adds to it', () => {
+    const chosen = "static String chosen(String one) { return one == 'Warm' ? 'Red__c' : 'Blue__c'; }";
+    expect(namedBy([...uses(" = 'Wa';", "void on() { rim += 'rm'; }"), chosen])).toEqual(BOTH);
+    expect(namedBy([...uses(" = 'Wa';", "void on() { rim = 'Cold'; }"), chosen])).toEqual({
+      go: ['swatch', 'swatch.blue'],
+    });
+  });
+});
+
 describe('a text with `null` in it', () => {
   it.each([
     ['the code writes', 'null'],

@@ -65,9 +65,10 @@ place, with what that object holds there, and the caller reports it.**
    know which one it is. What an object holds which its maker keeps to itself is not among that.
 3. **A method that no code calls** says nothing of what the uses give their objects, as it says nothing of a parameter
    since record 0156. Where a page of Visualforce can run it, by the word in an expression, or code outside the
-   snapshot, it says what an object can hold. And what such a method would give its object, as the field that `add` puts
-   into a list, is of no object that the code makes at a known place, and is left out there instead of being a name that
-   is not known.
+   snapshot, it says what an object can hold, and so it does where a constructor runs it that no code calls and that a
+   page makes its controller or an extension with. And what such a method would give its object, as the field that `add`
+   puts into a list, is of no object that the code makes at a known place, and is left out there instead of being a name
+   that is not known.
 4. **An object that hands on what it holds.** Where an object makes another one and gives it a list or a text of its
    own, `new Spool(chosen).addAll(names)`, the other one holds what the first holds at that use. A call says which
    object that is, also where a method makes the second one and gives it back, and where that method is called by
@@ -75,10 +76,13 @@ place, with what that object holds there, and the caller reports it.**
 5. **An object that is kept for all uses.** An object that a class keeps in a static map under a key, and that `get`
    gives back, holds what the member that put it there gave it, for the key that the call names. That holds where the
    code of the snapshot does nothing with the map but ask for a key and put objects that a member makes at one place
-   under one. Where one member puts it there under a parameter of its own, `Spool.of('Swatch__c')` is another object than
-   `Spool.of('Tile__c')`, and holds what the uses of its key give it. Where the code does not say the key, or a class keeps
-   its only object in a static variable, a use also reads what the others give the object. A field that they give it and
-   that the object of this use lacks is then of the object that has it, and no warning.
+   under one. Where one member puts it there under a parameter of its own, `Spool.of('Swatch__c')` is another object
+   than `Spool.of('Tile__c')`, and holds what the uses of its key give it. So is one that code asks the map for itself,
+   where a method only fills it, but what the calls of that method give their objects is then of each key. Where that
+   member puts it under a second key or into a second map, where the code does not say the key, and where a class keeps
+   its only object in a static variable, a use also reads what the others give the object. A field that they give it
+   under another key, or under one that is not known, and that the object of this use lacks, is then of the object that
+   has it, and no warning.
 6. **The way a local variable takes.** A local variable that is given an object in one of two ways,
    `if (found == null) { found = make(name); }`, holds after them an object of either, with what each was given.
 7. **A name that a use never gives.** Where a variable holds nothing in the object of a use, and the code gives one to
@@ -112,9 +116,10 @@ place, with what that object holds there, and the caller reports it.**
     that.
 14. **A name that is known in part, or is one of several.** What a use gives with a part that is not known, as
     `'Mild_' + some`, chooses among the ways of a condition, and among the records of custom metadata, those that a text
-    that begins so can be. A name that the code chooses with `wide ? WARM : EDGE`, or gives a local variable or a variable
-    of its class, each time a text that it writes, is each of them and no other. A method that gives back nothing but
-    `null` gives no name. And `+ null +` puts the word `null` into a query, as Apex does, which can then be read.
+    that begins so can be. A name that the code chooses with `wide ? WARM : EDGE`, or gives a local variable or a
+    variable of its class, each time a text that it writes, is each of them and no other, but for `null` where it is a
+    variable of the class. A method that gives back nothing but `null` gives no name. And `+ null +` puts the word
+    `null` into a query, as Apex does, which can then be read.
 15. **What the constructor of one object chooses together.** Where a member that is reported calls a method on its own
     object, the method is read with what every object of the class holds, and two variables go together only as one
     object holds them: the records of custom metadata that a batch job asks for with the name that also chooses its
@@ -134,13 +139,16 @@ place, with what that object holds there, and the caller reports it.**
   in place of the fields, and without a warning.
 - A method that makes its object at one of two places, or that keeps it in a static variable or a list, does not make
   one for each call: its uses are given what each of them gives.
+- A method that gives back the object of another key than the one it is asked for, as a default, is read as if it gave
+  the one of that key: what the other one is given is missing there. And an `Id` that the code writes with 15 characters
+  in one place and with 18 in another is two keys.
 - A check of the access to an object, `isAccessible()` before a query or `isCreateable()` before DML on the records that
   the object holds, that a method of the class makes does not say at the use how the statement runs.
 - A test that uses a class that is no test gives no reference for what the class does with its object, and no warning.
 - A list of names that a method makes of the records of its object, and that the caller reads in place, is not tied to
   the object of the query: a field is that of each object that has it.
-- A use whose condition asks a field of a record against a variable of the object, as `if (one.Of__c == chosen)`, is read
-  with each of the records.
+- A use whose condition asks a field of a record against a variable of the object, as `if (one.Of__c == chosen)`, is
+  read with each of the records.
 - A list of other objects of the class, as the subqueries of a query builder, is not followed: a subquery that one use
   gives is read at every use of a class that holds such a list.
 - A method that a class overrides is not told from the one it overrides where the object is one that the member makes.

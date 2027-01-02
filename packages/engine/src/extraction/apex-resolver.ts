@@ -988,6 +988,9 @@ const BATCH_CONTEXT = 'database.batchablecontext';
 const CONTEXT_OF_SALESFORCE =
   /^(?:(?:database|system)\.)?(?:batchable|queueable|schedulable|finalizer|(?:un)?install)context$/i;
 
+/** The type of what Salesforce gives the constructor of an extension of a page. */
+const CONTROLLER_OF_A_PAGE = /^(?:apexpages\.)?standard(?:set)?controller$/i;
+
 /** The type of a request whose address can go through a named credential, by its folded name, without `System`. */
 const REQUEST = 'httprequest';
 
@@ -3640,6 +3643,8 @@ class Resolver implements ApexResolver {
   private readonly turnsOf = new Map<HeldVar, number>();
   /** The variables of classes by the numbers of the conditions on what they hold of the object itself (`numberHeld`). */
   private readonly heldOfNumber = new Map<number, HeldVar>();
+  /** Of a variable that holds a text, whether the code gives it one made of what it held before (`isAddedTo`). */
+  private readonly addedTo = new Map<HeldVar, boolean>();
   private readonly namesOfLists = new Map<MemberInfo, SecondNames>();
   private resultsGiven: ReadonlyMap<string, number> | undefined;
   /** What the code of a file does with the lists and maps of records of its classes (`recordsOfClass`). */
@@ -4969,6 +4974,12 @@ class Resolver implements ApexResolver {
       this.all.flatMap((cls) => (classes.has(lastNameOf(cls.key)) ? [...this.supers(cls)] : [])),
     );
     return this.ofPages.has(owner);
+  }
+
+  /** Whether a constructor is one that a page calls of its controller or an extension, or `newInstance()` of a type. */
+  private static isForOutside({ name, params, modifiers }: MethodInfo): boolean {
+    if (name !== '<init>' || modifiers.includes('private')) return false;
+    return params.every(({ type }) => CONTROLLER_OF_A_PAGE.test(type.name)) && params.length < 2;
   }
 
   /** Whether a class extends or implements a type the snapshot does not hold, which code outside can hold it as. */
@@ -8140,7 +8151,7 @@ class Resolver implements ApexResolver {
     if (this.exact(arg)) return 'whole';
     const like = this.likeOf(arg);
     if (like !== undefined) return { likes: [like] };
-    const given = Resolver.heldWhole(texts);
+    const given = this.heldWhole(texts);
     if (given !== undefined) return { likes: given };
     if (this.namesObject(arg, texts)) return Resolver.shownObject(texts);
     if (arg.kind !== 'name') return undefined;
@@ -8149,12 +8160,26 @@ class Resolver implements ApexResolver {
 
   /**
    * The texts that a variable of a class holds, which is all that an expression is, where each is known: it is one of
-   * them, or `null` (decision record 0263).
+   * them, or `null` (decision record 0263). Not of a variable that code adds to, as `mode += 'x'`: it holds more.
    */
-  private static heldWhole(texts: Texts | undefined): readonly Like[] | undefined {
+  private heldWhole(texts: Texts | undefined): readonly Like[] | undefined {
     if (texts === undefined || texts.length === 0 || !texts.every(isHeldByObject)) return undefined;
     const names = texts.flatMap((text) => known(text) ?? []);
-    return names.length === texts.length ? names.map((name) => [name]) : undefined;
+    const isWhole = names.length === texts.length && !texts.some((text) => this.isAddedTo(text));
+    return isWhole ? [null, ...names.map((name) => [name])] : undefined;
+  }
+
+  /** Whether the code gives the variable of a class that holds a text (`heldWhole`) one made of what it held before. */
+  private isAddedTo(text: Text): boolean {
+    return conditionsOf(text).some(({ param, ofHeld }) => {
+      const held = ofHeld === true ? this.heldOfNumber.get(param) : undefined;
+      if (held === undefined) return false;
+      const isOfItself = (one: Text): boolean => one.some((piece) => piece.k === 'hole' && piece.variable === held.id);
+      const before = this.addedTo.get(held);
+      const isAdded = before ?? this.putsInto(held.id).puts.some(({ list }) => list.some(isOfItself));
+      if (before === undefined) this.addedTo.set(held, isAdded);
+      return isAdded;
+    });
   }
 
   /**
@@ -14319,7 +14344,8 @@ class Resolver implements ApexResolver {
     const { from: member } = this.context;
     const made = through?.made ?? '';
     if (through === undefined || this.makerAt.get(made) === member) return undefined;
-    return { member, isShared: this.sharedAt.has(newOf(made)) };
+    const at = newOf(made);
+    return { member, isShared: this.sharedAt.has(at), maker: this.makerAt.get(at) };
   }
 
   /**
@@ -14469,7 +14495,10 @@ class Resolver implements ApexResolver {
       if (read === 'none') break;
       if (isCalled === undefined || this.outside(method) || (!isCalled && this.isOffered(method))) isOpen = true;
       if (this.isOnPage(method)) isOpen = true;
-      for (const key of this.callersIn(method, tests)) {
+      const callers = this.callersIn(method, tests);
+      // A page, or code that makes an object of a class it knows by its name alone, runs such a constructor.
+      if (callers.length === 0 && Resolver.isForOutside(method)) isOpen = true;
+      for (const key of callers) {
         const caller = this.methods.get(key);
         for (const place of this.aside(() => this.work(key))?.reached.get(method) ?? [undefined]) {
           const param = place === undefined ? undefined : paramHanded(place);
@@ -15439,7 +15468,8 @@ class Resolver implements ApexResolver {
     const [first] = kept ?? [];
     if (named === undefined || kept === undefined || first === undefined) return undefined;
     const keys = Resolver.isText(key) ? this.textsOf(key, arg) : undefined;
-    const object = { of: this.numbered(), made: this.underOne(first.made, keys) };
+    const ofKey = (this.keyAt.get(first.made) ?? null) !== null;
+    const object = { of: this.numbered(), made: ofKey ? this.underOne(first.made, keys) : first.made };
     this.begins(object);
     if (keys === undefined) return object;
     for (const variable of first.holds.keys()) {
