@@ -250,6 +250,29 @@ draw, which stays as it is.
   `LoggerMockDataCreator.cls:734`, which the analysis without the model no longer names. A test of the project makes a
   builder of a user and asks it for a mock id: it is right.
 
+## Record 0263
+
+`[run]` Record 0263 reads a class that uses what its object holds again at each use of it. Of the moves of the kinds
+`target` and `new`, 7 `target` ones of NPSP came and 6 `new` ones, 2 of EDA and 4 of Outbound Funds, and 5 `target`
+ones, 4 of NPSP and one of Nebula Logger, and 4 `new` ones, 3 of EDA and one of PMM, are no more: 1,679 in all. One that
+came ranks among the 50 of the draw, and no. 8 of it, a field of a job in `ERR_AsyncErrors.cls` of EDA, left it: the 50
+were numbered anew.
+
+`[read]` Each was read beside its code:
+
+- The move that came into the draw, no. 39, is `Account.RecordTypeId` at `CRLP_ApiService.cls:206` of NPSP. The query of
+  the summary record reads `RecordType.DeveloperName` where a rollup uses the record type, and the record can be an
+  account: it is right. Without the model a repository knows the field on its custom objects only. Four of the other
+  `target` moves that came stand at the same line and are the same for `OwnerId`, `CreatedById`, `LastModifiedById` and
+  `CurrencyIsoCode`. They and two at `CRLP_ApiExecuteRollups.cls:135` and `CON_ContactMerge_CTRL.cls:1338` take the
+  place of four at the class that ran the query for every use.
+- The two of EDA are the objects of the triggers on `ContentDocumentLink` and `ContentVersion`, `possible`, which stand
+  at the triggers now and not in the class that filters the records of every trigger, where three are no more.
+- The four of Outbound Funds are `FieldPermissions`, `possible`, at `TestUser.cls:730` and `:1225`, where a class of
+  test data makes a permission of an object or of a field: they are right.
+- The `CreatedDate` of `Contact` at `Finder.cls:22` of PMM, which the section on record 0261 calls wrong, is no more,
+  and so is the `User.Id` at `LoggerMockDataCreator.cls:734` of Nebula Logger, whose test has it now in both analyses.
+
 ## Not done
 
 - The runs `read` and `codebases` of "Live org" with the model, which pass mark 7 asks to miss nothing more than before,

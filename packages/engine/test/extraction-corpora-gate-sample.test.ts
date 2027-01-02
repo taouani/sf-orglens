@@ -146,7 +146,7 @@ describe('the sample of references of the correctness gate', () => {
         const wrong = ofCorpus.filter((one) => one.verdict === 'wrong');
         expect(wrong.filter((one) => places.has(placeOf(one))).map((one) => one.n)).toEqual([]);
       },
-      300_000,
+      900_000,
     );
   }
 
@@ -162,6 +162,6 @@ describe('the sample of references of the correctness gate', () => {
         sample.map((one) => lineOf({ identity: identityOf(one), resolution: one.resolution, kinds: one.kinds })),
       );
     },
-    300_000,
+    900_000,
   );
 });

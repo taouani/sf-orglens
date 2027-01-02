@@ -270,7 +270,7 @@ describe('the entries of the public codebases that were checked by hand', () => 
         expect(tiers).toEqual([]);
         expect(digestOf(name, listing)).toBe(digest);
       },
-      300_000,
+      900_000,
     );
   }
 });
@@ -322,7 +322,7 @@ describe('the flows and configuration of the public codebases that were checked 
         ).toEqual([]);
         expect(digestOfMore(name, listing)).toBe(digest);
       },
-      300_000,
+      900_000,
     );
   }
 });

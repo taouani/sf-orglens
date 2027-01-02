@@ -173,8 +173,12 @@ place, with what that object holds there, and the caller reports it.**
 
 ## Consequences
 
-- `extraction-apex-each-use.test.ts` and the three files beside it that end with `-made`, `-maker` and `-kept` hold the
-  points. Tests of records 0259 and 0261 that expected the names in the class now expect them in the members that use
-  it, each object with its own: none of them lost a name that the code gives.
+- `extraction-apex-each-use.test.ts` and the four files beside it that end with `-made`, `-maker`, `-kept` and
+  `-named` hold the points. Tests of records 0259 and 0261 that expected the names in the class now expect them in the
+  members that use it, each object with its own: none of them lost a name that the code gives.
 - A reference that the class made for all uses is gone, and one for each use is there. `calls` still leads from each use
   to the class, so an answer that held the uses behind the class holds them nearer.
+- In the eight public codebases the record takes 466 references away and gives 671, and 28 fewer paths are not followed.
+  Most of those that go were pairs of no use, which one class of NPSP named for all of its uses. 64 of those that come are
+  wrong, by the two limits above of a local `Boolean` and of a list of other objects of the class. The notes of the two
+  samples have each group (`docs/research/gate/reference-sample.md` and `docs/research/gate/model-moves.md`).
