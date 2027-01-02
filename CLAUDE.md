@@ -373,14 +373,18 @@ packages/cli   the `orglens` binary                            imports only `@sf
   objects made at many places hold is kept once, with its places, givers and calls in lists (`heldByEither`, decision
   record 0261). What a method does with the variables of its object is read again at each call on an object that the
   code makes at a known place, with what that object holds there, and the caller reports it (`readByCalls`, `ofObject`,
-  `Piece.ofCalls`): so a class that puts a query together and runs it names each use's object and fields at that use. The
-  method says only what the class gives each of its objects, and what an object of no known place can hold
-  (`ownOfObject`, `placesKept`), a method that no code calls says nothing of the uses (`byUnknown`), an object that hands
-  a list of its own to one it makes is told at the call (`makerOf`), one that a method makes for each of its calls is
-  another one at each (`madeForCalls`), and one that a static map keeps is the one of its key (`objectsKept`, decision
-  record 0263). That calls give two texts holds them together only where one call gives each (`isOfBoth`), and a piece
-  of a text that stands for others keeps which conditions of the text it was not made under (`Piece.apart`), so that
-  `isCrossed` asks each piece alone. A pair that nothing of the code ties is sorted by what the snapshot knows.
+  `Piece.ofCalls`): so a class that puts a query together and runs it names each use's object and fields at that use.
+  The method says only what the class gives each of its objects, and what an object of no known place can hold
+  (`ownOfObject`, `placesKept`), a method that no code calls says nothing of the uses (`byUnknown`), an object that
+  hands a list of its own to one it makes is told at the call (`makerOf`), one that a method makes for each of its calls
+  is another one at each (`madeForCalls`), also where the method uses it before it gives it back (`makerAt`), and one
+  that a static map keeps is the one of its key (`objectsKept`, `keptUnder`). A field that another member gives an
+  object which code elsewhere makes, and that the object of this use lacks, is left to the object that has it
+  (`Piece.byOther`). What a member calls on its own object is read with what each object of the class holds together
+  (`heldBeside`, decision record 0263). That calls give two texts holds them together only where one call gives each
+  (`isOfBoth`), and a piece of a text that stands for others keeps which conditions of the text it was not made under
+  (`Piece.apart`), so that `isCrossed` asks each piece alone. A pair that nothing of the code ties is sorted by what the
+  snapshot knows.
   A field of a record of a custom metadata type that holds a text by its
   file, or by the files of its records where no file of the snapshot defines it (decision record 0224), gives the texts
   the records of the snapshot hold, of the records the code names with `getInstance` or `getAll().get`, of those that
