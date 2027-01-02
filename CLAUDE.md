@@ -218,7 +218,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   (`extraction/apex-schema.ts`): one that a file or a description defines, or an object every org has or the org lists
   by a custom name, keeps the tier of its syntax, and any other is `probable`, also a field of the short lists of the
   model and an object only the list knows by a name without a suffix. A field that an object the org described lacks is
-  `unresolved`, with `FIELD_NOT_DESCRIBED`. After them comes the model of the standard objects that the engine ships
+  `unresolved`, with `FIELD_NOT_DESCRIBED`, but without it where the member asks the object for that field first
+  (`asksForField`, decision record 0266). After them comes the model of the standard objects that the engine ships
   (`api/standard-model.ts`, decision record 0187): of an object no description of the org describes, a field the model
   holds is checked where no file defines it, a relationship it holds with one object leads there, one to several leads
   where the short lists say, where the model names that object, and what is read of such a record is `probable` at most
@@ -421,17 +422,20 @@ packages/cli   the `orglens` binary                            imports only `@sf
   and a text that the code cannot make where it stands is left out (`madeWhere`). A query is read again with a date
   such as `...+0000`, a list without a value or a value known in part in another form (`withValues`), and a text that
   is known as a whole and is no query leaves `PATH_NOT_FOLLOWED`, also where its object is known (decision record
-  0255). Each name in a text says in `attrs.step` which step of decision record 0012 found it, `written`, `metadata`
-  or `built`, a `PATH_NOT_FOLLOWED` that a text leads to has `details.via` `text`, and the coverage of `parser:apex`
-  counts both (`texts`, decision record 0093). A name that `get` of a record reads is no field where it is an alias of
-  the select list of a query in brackets that gives records of the object, in the code of the snapshot, and no file,
-  description or short list knows a field of that name: it gives nothing (`isAlias`, decision record 0140), and so
-  does one that a text of the same class gives to what `toLabel`, `FORMAT` or `convertCurrency` makes in a query of
-  the object (`isAliasOfText`, decision record 0255). The method `evaluate(SObject event)` of a class that transaction
-  security policies name as their condition, or that such a class extends, is given a record of their event, where it
-  is one and the method does not ask for the kind of the record itself (`eventFor`, decision record 0256); nothing
-  else of such a policy is read. `ApexClass` and `ApexTrigger` are in `analysis.types`, and a pair the cross-check
-  misses from them is an error (decision record 0101).
+  0255). A query is read around an operator that is not known too (`fillerOf`), and leaves that warning where names of
+  it are lost. What the code takes out of a set that the member follows is not in it (`takeFromList`), a constant
+  `Boolean` leaves the texts of the other way out (`constantFlag`), and a record of custom metadata that a method hands
+  on under a condition is one that meets it (`recordsHere`, decision record 0266). Each name in a text says in
+  `attrs.step` which step of decision record 0012 found it, `written`, `metadata` or `built`, a `PATH_NOT_FOLLOWED` that
+  a text leads to has `details.via` `text`, and the coverage of `parser:apex` counts both (`texts`, decision record
+  0093). A name that `get` of a record reads is no field where it is an alias of the select list of a query in brackets
+  that gives records of the object, in the code of the snapshot, and no file, description or short list knows a field of
+  that name: it gives nothing (`isAlias`, decision record 0140), and so does one that a text of the same class gives to
+  what `toLabel`, `FORMAT` or `convertCurrency` makes in a query of the object (`isAliasOfText`, decision record 0255).
+  The method `evaluate(SObject event)` of a class that transaction security policies name as their condition, or that
+  such a class extends, is given a record of their event, where it is one and the method does not ask for the kind of
+  the record itself (`eventFor`, decision record 0256); nothing else of such a policy is read. `ApexClass` and
+  `ApexTrigger` are in `analysis.types`, and a pair the cross-check misses from them is an error (decision record 0101).
 - A class keeps the keyword of sharing it declares, or `none`, as `attrs.sharing`, also an inner class, which does not
   take that of the class around it (decision records 0108 and 0130). Each `reads` and `writes` of a query, a search or
   a DML statement (the `via` `soql`, `sosl`, `dml` or `text`) says how its statement runs where the code says so:

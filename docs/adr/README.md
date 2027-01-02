@@ -278,6 +278,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0263](0263-a-class-that-uses-what-it-holds-is-read-for-each-use.md)                | A class that uses what its variables hold is read for each use                                                           | Accepted                                                               |            |
 | [0264](0264-what-the-code-keeps-or-asks-for-in-another-way-is-read.md)              | What the code keeps, or asks for, in another way is read                                                                 | Accepted                                                               |
 | [0265](0265-what-is-worked-out-of-a-text-is-kept-with-the-text.md)                  | What is worked out of a text is kept with the text                                                                       | Accepted                                                               |
+| [0266](0266-a-query-is-read-around-what-is-not-known-of-it.md)                      | A query is read around what is not known of it, and a name the code rules out is not read                                | Accepted                                                               |
 
 ## Writing a record
 

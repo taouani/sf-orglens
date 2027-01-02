@@ -285,6 +285,8 @@ type Piece = (
       readonly cut?: Cut;
       /** The list stands for a map of texts, and this for the keys or the values of its entries. */
       readonly entry?: Entry;
+      /** What the code took out of the list, or the keys it took out of the map (`withoutItems`). */
+      readonly gone?: readonly string[];
       /** The texts that a condition of the code rules out for the part (`notEmpty`). */
       readonly without?: Without;
       /** What a loop made of each item of the list, which it put into another (`ofRounds`), in this order. */
@@ -1135,11 +1137,15 @@ const isOpenEnded = (way: Text): boolean =>
  */
 function spreadOf(
   text: Texts,
-  { spread, cut, entry, wraps, loop, without }: Pick<Hole, 'spread' | 'cut' | 'entry' | 'wraps' | 'loop' | 'without'>,
+  piece: Pick<Hole, 'spread' | 'cut' | 'entry' | 'wraps' | 'loop' | 'without' | 'gone'>,
 ): Texts {
-  if (entry?.at !== undefined) return filledOf(valuesAt(text, entry.at.keys, entry.at.subject), without);
-  const taken = entry === undefined ? text : entriesOf(text, entry);
-  const given = cut === undefined ? taken : cutInto(madeLater(taken, cut.changed), cut.by);
+  const { spread, cut, entry, wraps, loop, without, gone = [] } = piece;
+  const left = (of: Texts): Texts =>
+    gone.length === 0 ? of : (withoutItems(of, new Set(gone)) ?? [holeText(undefined, 'text')]);
+  const all = cut === undefined ? left(text) : text;
+  if (entry?.at !== undefined) return filledOf(valuesAt(all, entry.at.keys, entry.at.subject), without);
+  const taken = entry === undefined ? all : entriesOf(all, entry);
+  const given = cut === undefined ? taken : left(cutInto(madeLater(taken, cut.changed), cut.by));
   const list = wraps === undefined ? given : given.flatMap((way) => wrapped(way, wraps));
   if (spread === undefined) return filledOf(list, without);
   if (spread === 'list') return list;
@@ -1187,6 +1193,40 @@ export function couldBe(text: Text, whole: string): boolean {
   if (one !== undefined) return one === whole;
   const parts = text.map((piece) => (piece.k === 'chars' ? piece.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '[^]*'));
   return new RegExp(`^${parts.join('')}$`).test(whole);
+}
+
+/**
+ * A list of texts, or a map of texts as the list of its entries, without the items or the entries of `gone`, which the
+ * code takes out of it (decision record 0266). An item that is not known stays, and a list that a call or a variable of
+ * a class gives remembers what was taken out of it (`Piece.gone`). `undefined` where that list was changed before.
+ */
+export function withoutItems(list: Texts, gone: ReadonlySet<string>): Texts | undefined {
+  const isGone = (item: Text): boolean => {
+    const name = known(partsOfEntry(item)?.[0] ?? item);
+    return name !== undefined && gone.has(name);
+  };
+  const isGiven = (piece: Piece): piece is Hole => piece.k === 'hole' && piece.spread === 'list';
+  const made: Text[] = [];
+  for (const way of list) {
+    const { before, items } = partsOf(way);
+    if (before.some((piece) => isGiven(piece) && (piece.entry ?? piece.wraps ?? piece.changed) !== undefined))
+      return undefined;
+    const start = before.map((piece) =>
+      isGiven(piece) ? { ...piece, gone: [...new Set([...(piece.gone ?? []), ...gone])].sort() } : piece,
+    );
+    made.push([...start, ...listOf(items.filter((item) => !isGone(item)))]);
+  }
+  return distinct(made);
+}
+
+/** What a text, or each item of a list, is, where the code says so of every one of them, and `undefined` otherwise. */
+export function allKnown(texts: Texts, isList: boolean): ReadonlySet<string> | undefined {
+  const [way, other] = texts;
+  if (way === undefined || other !== undefined) return undefined;
+  const { before, items } = isList ? partsOf(way) : { before: [], items: [way] };
+  if (before.length > 0) return undefined;
+  const names = items.map((item) => (conditionsOf(item).length > 0 ? undefined : known(item)));
+  return names.every((name) => name !== undefined) ? new Set(names) : undefined;
 }
 
 /** The keys or the values of the entries of a map, as a list of each way that the map can be (`Entry`). */
@@ -4680,9 +4720,14 @@ export function othersAt(texts: Texts, place: Pos): Texts {
  * they can be and others, as `'Tint_' + name`, `likes` has the parts, `undefined` for what is not known (decision record
  * 0263): every text it can be is of that form, or of one of several. Of a variable of a class those are the texts that
  * code gives it, and it can be `null`. `held` is the number of a variable that an object keeps as it is made: what the
- * method makes only of some texts goes with the objects that hold one of them.
+ * method makes only of some texts goes with the objects that hold one of them. `isField` says that it is a field of a
+ * record as the code reads it: where its record holds a text there, it is that text (decision record 0266).
  */
-export type Shown = 'whole' | 'handed' | { readonly likes?: readonly Like[]; readonly held?: number } | undefined;
+export type Shown =
+  | 'whole'
+  | 'handed'
+  | { readonly likes?: readonly Like[]; readonly held?: number; readonly isField?: true }
+  | undefined;
 
 /** The parts of a text in a row, `undefined` for one that is not known, or `null` for a value that is `null` (`Shown`). */
 export type Like = readonly (string | undefined)[] | null;
@@ -5210,6 +5255,7 @@ function fitting(
     const given = args[param];
     const shows = shown[param];
     const likes = typeof shows === 'object' ? shows.likes : undefined;
+    const isField = typeof shows === 'object' && shows.isField === true;
     if (likes?.some((like) => all.every((condition) => canHoldFor(condition, like))) === false) return null;
     if (given === undefined || typeof given === 'function') continue;
     const sure = shows === 'whole';
@@ -5239,6 +5285,7 @@ function fitting(
       // nothing out: the text is made with a text that is not known for the parameter.
       if (sure || (given.every(isOfRecord) && !ofWhole.every(holdsForNull))) return null;
       fits.set(param, undefined);
+      if (isField) caller.push(...otherThan(given, through));
       continue;
     }
     fits.set(param, through);
@@ -5249,8 +5296,32 @@ function fitting(
     // in a field, or that a loop goes through, only `null` can be missing.
     else if (ofWhole.length > 0 && (sure || (given.every(isOfRecord) && !ofWhole.every(holdsForNull))))
       caller.push(...eitherOf(through));
+    else if (ofWhole.length > 0 && isField) caller.push(...otherThan(given, through));
   }
   return { args: fits, under: caller };
+}
+
+/**
+ * That a record is none of those whose text the conditions rule out (decision record 0266): of `rule.Of__c`, which a call
+ * gives a method that asks `name == 'Invoice__c'`, the records that hold `Invoice__c` are out where that is `false`, and
+ * one that holds nothing there is not.
+ */
+function otherThan(given: Texts, through: Texts): readonly Condition[] {
+  const out = new Map<number, Set<string>>();
+  const recordIn = (text: Text): Condition | undefined => {
+    const [one, more] = conditionsOf(text).filter(({ record, is, param }) => record === true && is && param > 0);
+    return more === undefined ? one : undefined;
+  };
+  for (const text of given) {
+    const of = through.includes(text) ? undefined : recordIn(text);
+    for (const name of of?.values ?? [])
+      out.set(of?.param ?? 0, (out.get(of?.param ?? 0) ?? new Set()).add(lower(name)));
+  }
+  for (const text of through)
+    for (const { param, values } of conditionsOf(text)) for (const name of values) out.get(param)?.delete(lower(name));
+  return [...out].flatMap(([param, values]): Condition[] =>
+    values.size === 0 ? [] : [{ param, record: true, is: false, values: [...values], folded: true }],
+  );
 }
 
 /** Conditions on a parameter, as ones on the variable of the class, by its number, whose text a call gives (`Shown`). */
@@ -5321,8 +5392,7 @@ export function handedOn(given: Texts, as?: 'list'): number | undefined {
   const [only] = given;
   const piece = given.length === 1 && only?.length === 1 ? only[0] : undefined;
   if (piece?.k !== 'hole' || piece.changed !== undefined || piece.spread !== as) return undefined;
-  if (as === 'list' && (piece.wraps !== undefined || piece.without !== undefined || piece.only !== undefined))
-    return undefined;
+  if (as === 'list' && (piece.wraps ?? piece.without ?? piece.only ?? piece.gone) !== undefined) return undefined;
   return piece.param ?? piece.arg;
 }
 
@@ -5981,8 +6051,35 @@ const VALUES_BEFORE = /\b(?:in|includes|excludes)\s*\((?!\s*select\b)(?:[^()']|'
 const ORDERED = /\border\s+by\s+(?:(?!\b(?:limit|offset|for|where|from|select)\b)[^)])*[A-Za-z0-9_)]\s+$/i;
 /** The query ends in the name of its object, or in a name of `ORDER BY` or `GROUP BY`. */
 const NAME_ENDS = /\b(?:from|by)\s+(?:[A-Za-z_][\w.]*\s*,\s*)*[A-Za-z_][\w.]*$/i;
+/** The field of a condition of a query stands there, a path or what a function makes of it, and its operator does not. */
+const FIELD_OF_CONDITION = new RegExp(
+  String.raw`\b(?:where|and|or|not|having)\b[\s(]*(?!(?:${[...QUERY_WORDS].join('|')})\b(?!\.))` +
+    String.raw`[a-z]\w*(?:\.\w+)*(?:\s*\([^()']*(?:\([^()']*\)[^()']*)*\))?\s*$`,
+  'i',
+);
+/** A value of a condition starts there: a text, a number, a bind of Apex or a word that is a value. */
+const VALUE_NEXT = /^\s*(?:[':\d+-]|(?:null|true|false|today|yesterday|tomorrow|(?:this|last|next)_\w+)\b)/i;
+/** What goes on with a query behind a value, with no space before it, as in `= 1AND`, which Salesforce reads. */
+const GOES_ON = /^(?:and|or|order\s+by|group\s+by|having|limit|offset|with|for)\b/i;
+/** A bracket opens there that is an item of the select list. */
+const SUBQUERY = /(?:\bselect|\bselect\s(?:(?!\bfrom\b).)*,)\s*\(\s*$/i;
 /** The last clause of a query is its select list, and it ends in a name. */
 const SELECTED = /\bselect\s+(?:(?!\bfrom\b).)*[A-Za-z0-9]$/i;
+
+/** What stands behind a part that is not known of a text. */
+interface Behind {
+  /** The characters up to the next part that is not known, after those that follow this one at once. */
+  readonly after: string;
+  /** The characters of the whole rest of the text, with `GAP` for each part that is not known. */
+  readonly rest: () => string;
+}
+
+/** What stands for a part that is not known in the rest of a text. */
+const GAP = '\u0000';
+/** A part that is not known follows at once or after white space. */
+const GAP_NEXT = /^\s*\u0000/;
+/** An operator that is not known follows, with its value, so that what stands before it is the field of a condition. */
+const COMPARISON_NEXT = /^\s+\u0000\s*(?:[':\d(]|(?:null|true|false)\b|\s\u0000)/i;
 
 /**
  * What fills a part that is not known of a text of a query or a search, by what stands around it, and whether it
@@ -5991,7 +6088,8 @@ const SELECTED = /\bselect\s+(?:(?!\bfrom\b).)*[A-Za-z0-9]$/i;
  * `ns + '__Field__c'`, but after a whole name in the select list it is more of the list, and after a whole name or
  * value at the end of the text it is the rest of the query, which can be nothing. Otherwise it is a number where a
  * number is, and a value after an operator, which is never a name. Before `FROM`, it ends the select list, or is it.
- * At the start of a query that has no `FROM` after it, it is the start of the query up to its object. After `WHERE`
+ * At the start of a query that has no `FROM` after it, it is the start of the query up to its object. Behind the field
+ * of a condition it is the operator, with the value where none stands behind it (decision record 0266). After `WHERE`
  * and its relatives it is a condition, and elsewhere a name, which the reader takes for a field, an object or an
  * alias.
  */
@@ -5999,7 +6097,7 @@ function fillerOf(
   of: HoleOf,
   where: { readonly quoted: boolean; readonly braced: boolean },
   before: string,
-  after: string,
+  { after, rest }: Behind,
   name: string,
 ): { readonly filler: string; readonly named: boolean } {
   const word = lastWord(before);
@@ -6011,6 +6109,14 @@ function fillerOf(
     return /[A-Za-z]_N_[A-Za-z_]*\s*:\s*$/i.test(before) ? value('0') : value(name);
   }
   const atEnd = after.trim() === '';
+  // The operator of a condition, or its operator and its value.
+  const isField = FIELD_OF_CONDITION.test(before);
+  if (isField && /(?:\s|\)|__(?:c|pc))$/i.test(before) && !OPERATOR_NEXT.test(after)) {
+    if (VALUE_NEXT.test(after) || GAP_NEXT.test(rest())) return value('= ');
+    if (/^\s*\(/.test(after)) return value('IN ');
+    if (/^(?:\s|\)|$)/.test(after)) return value('= null');
+  }
+  if (VALUE_AFTER.has(word) && GOES_ON.test(after)) return value('null ');
   // A part of a name, or the relationship in front of the dot of a path.
   if (/^[A-Za-z0-9_.]/.test(after)) return { filler: name, named: true };
   if (/[A-Za-z0-9_]$/.test(before)) {
@@ -6033,16 +6139,33 @@ function fillerOf(
   // The direction after a field of `ORDER BY`.
   if (ORDERED.test(before) && !/\b(?:asc|desc|nulls|first|last)\s*$/i.test(before)) return value('ASC');
   if (atEnd && before.trim() !== '' && !NEEDS_MORE.has(word)) return { filler: '', named: true };
-  if (next === 'from' && word !== 'select' && word !== ',') return { filler: `SELECT ${name}`, named: true };
+  if (next === 'from' && word !== 'select' && word !== ',' && word !== '.')
+    return { filler: `SELECT ${name}`, named: true };
+  // A subquery of which nothing is known.
+  if (SUBQUERY.test(before) && /^\s*\)/.test(after)) return { filler: `SELECT ${name} FROM ${name}x`, named: true };
   if (before.trim() === '' && next !== 'select' && next !== 'find') {
-    return { filler: /\bfrom\b/i.test(after) ? `SELECT ${name}` : `SELECT ${name} FROM ${name}x`, named: true };
+    return {
+      filler: /\bfrom\b/i.test(outside(rest())) ? `SELECT ${name}` : `SELECT ${name} FROM ${name}x`,
+      named: true,
+    };
   }
   // A condition, unless an operator follows, which makes it the field of one. A bracket opens a condition only
   // where it stands where a condition can, and is otherwise the list of a function or of an object of a search.
   const opens = word !== '(' || /(?:^|\b(?:where|and|or|not|having)|\()\s*\($/i.test(before.trimEnd());
-  if (CONDITION_AFTER.has(word) && opens && !OPERATOR_NEXT.test(after))
+  if (CONDITION_AFTER.has(word) && opens && !OPERATOR_NEXT.test(after) && !COMPARISON_NEXT.test(rest()))
     return { filler: `${name} != null`, named: true };
   return { filler: name, named: true };
+}
+
+/** The characters of a text that stand in no quotes and in no brackets. */
+function outside(text: string): string {
+  let open = 0;
+  return text.replace(/'(?:[^'\\]|\\.)*'?/g, ' ').replace(/[()]|[^()]+/g, (one) => {
+    if (one === '(') open += 1;
+    else if (one === ')') open -= 1;
+    else if (open <= 0) return one;
+    return ' ';
+  });
 }
 
 /** In a text of a query or a search: a literal in quotes, which stays as it is, or what a group of the pattern finds. */
@@ -6124,8 +6247,10 @@ export function withValues(put: Composed): Composed {
   return made === put.source ? put : { ...put, source: made, filled };
 }
 
-/** Where a select list stands that holds nothing. */
-const SELECTS_NOTHING = beside(String.raw`\b(select\s+)(?=from\b)`);
+/** Where a select list stands that holds nothing, or a path in one that ends in a dot. */
+const SELECTS_NOTHING = beside(
+  String.raw`(\bselect\s+)(?=from\b)|((?:\bselect\s+|,\s*)\w+(?:\.\w+)*\.)(?=\s*(?:,|\bfrom\b))`,
+);
 
 /**
  * A text of a query whose select list holds nothing, as the code puts it together of a list that only a record which the
@@ -6134,7 +6259,7 @@ const SELECTS_NOTHING = beside(String.raw`\b(select\s+)(?=from\b)`);
  */
 export function withAField({ source, places, filled, marks, off }: Composed): Composed {
   const ends = [...source.matchAll(SELECTS_NOTHING)].flatMap((one) =>
-    one[1] === undefined ? [] : [one.index + one[1].length],
+    one[1] === undefined && one[2] === undefined ? [] : [one.index + one[0].length],
   );
   if (ends.length === 0) return { source, places, filled, marks, off };
   const name = (nth: number): string => `zzOrgLensHole${String(filled.length + nth)} `;
@@ -6207,12 +6332,13 @@ export function composed(text: Text): Composed {
       }
       return;
     }
-    // The characters up to the next part that is not known, after those that follow this one at once.
+    const behind = text.slice(index + 1);
     let after = '';
-    for (const next of text.slice(index + 1)) {
+    for (const next of behind) {
       if (next.k === 'chars' && !isNone(next)) after += next.text;
       else if (after !== '') break;
     }
+    const rest = (): string => behind.map((next) => (next.k === 'chars' && !isNone(next) ? next.text : GAP)).join('');
     const none = isNone(piece);
     const isBehindName = none && (SELECTED.test(source) || NAME_ENDS.test(source));
     // The word `null` right behind a name makes another name of it, which is none (decision record 0242).
@@ -6222,7 +6348,7 @@ export function composed(text: Text): Composed {
           piece.k === 'hole' ? piece.of : 'text',
           { quoted, braced },
           source,
-          after,
+          { after, rest },
           `zzOrgLensHole${String(filled.length)}`,
         );
     filled.push({

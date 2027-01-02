@@ -243,9 +243,9 @@ describe('a call that gives a method more names than are followed', () => {
     expect(
       fieldsReadBy(reader, [
         "private void ofOrder(String one) { Database.query('SELECT Green__c FROM Swatch__c ' + one + ' DESC NULLS LAST'); }",
-        "private void ofSign(String sign) { Database.query('SELECT Green__c FROM Swatch__c WHERE Grey__c ' + sign + ' null'); }",
+        "private void ofSign(String sign) { Database.query('SELECT Green__c FROM Swatch__c WHERE Grey__c !' + sign + ' null'); }",
         "void orders() { ofOrder('ORDER BY Red__c'); }",
-        "void signs() { ofSign('!='); }",
+        "void signs() { ofSign('='); }",
       ]),
     ).toEqual({ oforder: [NOT_KNOWN], ofsign: [NOT_KNOWN], orders: ['green', 'red'], signs: ['green', 'grey'] });
   });

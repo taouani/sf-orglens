@@ -59,6 +59,78 @@ describe('a record of a custom metadata type', () => {
   });
 });
 
+describe('a record of a custom metadata type that a method hands on', () => {
+  const RULES = '[SELECT Of__c, Aim__c, Coat__c FROM Tint_Rule__mdt]';
+  const SWATCHES =
+    "void swatches(Tint_Rule__mdt rule) { Database.query('SELECT ' + rule.Aim__c + ' FROM Swatch__c'); }";
+  const TILES = "void tiles(Tint_Rule__mdt rule) { Database.query('SELECT ' + rule.Aim__c + ' FROM Tile__c'); }";
+
+  it('is one of those that hold what the way asks for', () => {
+    const asks = "if (rule.Coat__c == 'Paint') { swatches(rule); } else { tiles(rule); }";
+    const expected = { swatches: ['swatch', 'swatch.red'], tiles: ['tile', 'tile.brim'] };
+    expect(namedBy(`void any() { for (Tint_Rule__mdt rule : ${RULES}) { ${asks} } }`, SWATCHES, TILES)).toEqual(
+      expected,
+    );
+    expect(
+      namedBy(
+        `void any() { for (Tint_Rule__mdt rule : ${RULES}) sifted(rule); }`,
+        `void sifted(Tint_Rule__mdt rule) { ${asks} }`,
+        SWATCHES,
+        TILES,
+      ),
+    ).toEqual(expected);
+  });
+
+  it('goes the way of its checkbox, also where a method is handed the checkbox', () => {
+    const RULE = `for (Tint_Rule__mdt rule : ${RULES.replace('Coat__c', 'Lit__c')})`;
+    expect(
+      namedBy(
+        `void any() { ${RULE} sifted(rule); }`,
+        'void sifted(Tint_Rule__mdt rule) { if (rule.Lit__c) swatches(rule); else tiles(rule); }',
+        SWATCHES,
+        TILES,
+      ),
+    ).toEqual({ swatches: ['swatch', 'swatch.red'], tiles: ['tile', 'tile.brim'] });
+    expect(
+      namedBy(
+        `void any() { ${RULE} sifted(rule.Aim__c, rule.Lit__c); }`,
+        "void sifted(String name, Boolean isLit) { Database.query('SELECT ' + name + ' FROM ' + (isLit ? 'Swatch__c' : 'Tile__c')); }",
+      ),
+    ).toEqual({ any: ['swatch.red', 'tile.brim'], sifted: ['swatch', 'tile'] });
+  });
+
+  it('is still one of those that its caller hands the method', () => {
+    expect(
+      namedBy(
+        "void any() { for (Tint_Rule__mdt rule : [SELECT Of__c, Aim__c, Coat__c FROM Tint_Rule__mdt WHERE Coat__c = 'Paint']) sifted(rule); }",
+        "void sifted(Tint_Rule__mdt rule) { if (rule.Aim__c != 'Hue__c') use(rule); }",
+        "void use(Tint_Rule__mdt rule) { Database.query('SELECT ' + rule.Aim__c + ' FROM ' + rule.Of__c); }",
+      ),
+    ).toEqual({ use: ['swatch', 'swatch.red'] });
+  });
+
+  it('goes together with its other fields where a method asks for one of two that it is handed', () => {
+    const sifts =
+      "void sifted(String name, String coat) { Database.query('SELECT ' + name + ' FROM ' + (coat == 'Paint' ? 'Swatch__c' : 'Tile__c')); }";
+    const any = (coat: string): string =>
+      `void any() { for (Tint_Rule__mdt rule : ${RULES}) sifted(rule.Aim__c, ${coat}); }`;
+    expect(namedBy(any('rule.Coat__c'), sifts)).toEqual({
+      any: ['swatch.red', 'tile.brim'],
+      sifted: ['swatch', 'tile'],
+    });
+    // A record that holds nothing there goes the other way, to an object that lacks its field.
+    expect(namedBesideBare(any('rule.Coat__c'), sifts)).toEqual({
+      any: ['none.blue', 'swatch.red', 'tile.brim'],
+      sifted: ['swatch', 'tile'],
+    });
+    // And so does every record where the code can hand on `null` in place of its text.
+    expect(namedBy(any('Limits.getQueries() > 9 ? rule.Coat__c : null'), sifts)).toEqual({
+      any: ['none.red', 'swatch.red', 'tile.brim'],
+      sifted: ['swatch', 'tile'],
+    });
+  });
+});
+
 describe('a list or a map of records of a custom metadata type', () => {
   it('holds those that a condition of the code puts there, also in a list that a condition chooses', () => {
     expect(

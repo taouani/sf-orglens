@@ -213,8 +213,9 @@ const NO_METADATA: ReadonlySet<string> = new Set(NO_METADATA_OBJECTS.map((name) 
  * object leads to that object: `Contact.Account` is an account.
  *
  * `Owner` is taken as a user. The owner of a record of some objects can be a queue, and a formula says so with
- * `Owner:Queue`. `Parent` is taken as the object itself, which is wrong for the few objects whose parent is of
- * another kind (an attachment, a note, a share).
+ * `Owner:Queue`. `Parent` is taken as the object itself, or as the object that a share, a row of a history or an entry
+ * of a feed is of (`ofWhichObject`), which is wrong for the few objects whose parent is of another kind (an attachment,
+ * a note).
  */
 const STANDARD_RELATIONSHIPS: ReadonlyMap<string, string> = new Map(
   Object.entries({
@@ -329,6 +330,23 @@ export const isLookupOfShare = (object: string, field: string): boolean =>
 /** Whether no custom object can have a field of this name: one without a suffix that Salesforce gives none (0257). */
 export const isOfNoCustomObject = (object: string, field: string): boolean =>
   /__c$/i.test(object) && !field.includes('__') && !FIELDS_OF_CUSTOM_OBJECTS.has(foldName(field));
+
+/** The objects that Salesforce makes of a custom object for its shares, its history and its feed: `Name__History`. */
+const MADE_OF_A_CUSTOM_OBJECT = /^(\w+)__(?:share|history|feed)$/i;
+/** The object that Salesforce makes of a standard object for its feed: `AccountFeed`. */
+const MADE_OF_A_STANDARD_OBJECT = /^([a-z][a-z0-9]*)feed$/i;
+
+/**
+ * The object whose records `Parent` of a share, a row of a history or an entry of a feed leads to (decision record 0266):
+ * `Name__c` of `Name__History`, and `Account` of `AccountFeed`. Any other object itself, whose parent is of its kind.
+ */
+function ofWhichObject(object: string): string {
+  const [, custom] = MADE_OF_A_CUSTOM_OBJECT.exec(object) ?? [];
+  if (custom !== undefined) return `${custom}__c`;
+  const [, standard] = MADE_OF_A_STANDARD_OBJECT.exec(object) ?? [];
+  const isKnown = standard !== undefined && STANDARD_RELATIONSHIPS.get(foldName(standard)) !== undefined;
+  return isKnown ? standard : object;
+}
 
 /** The relationships of a task and an event that lead to a record of one of several objects: `What`, `Who`. */
 const POLYMORPHIC_RELATIONSHIPS: ReadonlySet<string> = new Set(['what', 'who']);
@@ -499,7 +517,17 @@ export function buildModel(input: ModelInput): ObjectModel {
     if (custom) return { field: behind, leadsTo: null };
     const folded = foldName(name);
     const known = named.get(folded) ?? STANDARD_RELATIONSHIPS.get(folded);
-    return { field: behind, leadsTo: known === undefined ? null : known === SELF ? objectName : known };
+    return {
+      field: behind,
+      leadsTo:
+        known === undefined
+          ? null
+          : known === SELF
+            ? folded === 'parent'
+              ? ofWhichObject(objectName)
+              : objectName
+            : known,
+    };
   };
 
   const factsOf = (objectName: string, name: string): FieldFacts | undefined => factsFor(field(objectName, name));

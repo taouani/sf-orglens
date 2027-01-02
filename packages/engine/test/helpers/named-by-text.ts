@@ -18,8 +18,8 @@ const placeOf = (details: Readonly<Record<string, unknown>> | null | undefined):
  * followed: the names, or `?` where none is known. `beside` adds the place where it stands, or the step that finds it, or
  * with `dml` what DML writes: `insert swatch`.
  *
- * `Tint_Rule__mdt` has two records, `Warm` of `Swatch__c` with the coat `Paint` and `Edge` of `Tile__c` with the coat
- * `Floor`, whose lookups lead to an object, a field and a record of `Tint_Group__mdt`. `records` are more of them, and
+ * `Tint_Rule__mdt` has two records, `Warm` of `Swatch__c` with the coat `Paint` and its checkbox `Lit__c` set, and
+ * `Edge` of `Tile__c` with the coat `Floor`, whose lookups lead to an object, a field and a record of `Tint_Group__mdt`. `records` are more of them, and
  * `classes` more classes, each in a file of its own. `objects` says which fields the two objects have.
  */
 export const namedByText = (
@@ -41,6 +41,7 @@ export const namedByText = (
   source.object('Tint_Rule__mdt', '<label>Tint Rule</label>');
   for (const field of ['Of__c', 'Aim__c', 'Coat__c']) source.field('Tint_Rule__mdt', field, '<type>Text</type>');
   source.field('Tint_Rule__mdt', 'Gloss__c', '<type>Picklist</type>');
+  source.field('Tint_Rule__mdt', 'Lit__c', '<type>Checkbox</type>');
   const lookup = (field: string, to: string, ...more: readonly string[]): void => {
     source.field(
       'Tint_Rule__mdt',
@@ -64,6 +65,7 @@ export const namedByText = (
     Group__c: 'Paints',
     Coat__c: 'Paint',
     Gloss__c: 'Blue__c',
+    Lit__c: 'true',
   };
   const edge = {
     Goal__c: 'Tile__c',
@@ -71,6 +73,7 @@ export const namedByText = (
     Group__c: 'Floors',
     Coat__c: 'Floor',
     Gloss__c: 'Crest__c',
+    Lit__c: 'false',
   };
   source.metadataRecord('Tint_Rule', 'Warm', { Of__c: 'Swatch__c', Aim__c: 'Red__c', ...warm });
   source.metadataRecord('Tint_Rule', 'Edge', { Of__c: 'Tile__c', Aim__c: 'Brim__c', ...edge });
