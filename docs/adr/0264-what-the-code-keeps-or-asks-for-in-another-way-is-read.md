@@ -94,11 +94,18 @@ never puts together:
     way of each. So where `String.join` puts a comma between the items of a list that can be more than one way, and a
     way holds more than one column, the ways become one text that names each column of them. A column that only some of
     the ways hold stands there under the conditions of those ways, and goes with its comma where a call rules them out.
-    Ways that hold anything but columns, and ways of one column each, stay texts of their own.
+    Ways that hold anything but columns, and ways of one column each, stay texts of their own. Where a call leaves
+    nothing of a list, the separator that the code puts behind it is left out too, as `String.join` writes one between
+    two items only, and the fields that a search returns are read where one is left. The records that a loop puts into a
+    map or a list make one way for each condition, also where a column is in the records of another name as well.
 12. **A key goes with the record under it.** In a loop through the keys of a map that holds records of custom metadata,
     what the code makes of the key, and of a field of the record that the map gives for the key, goes together only as
     one entry of the map holds the two, also in a helper that is handed the map. The texts that differ only in what such
     a record holds are of one form, as those that differ in a key are.
+    A condition on the record, as `if (rule.Gloss__c == 'a')` or `if (tones.get(rim).Is_Lit__c)`, holds for the key as
+    well: what the code adds under it is made of the keys whose records meet it, and where none does, of none. It was
+    made of every key, and a query of three lists of columns then had more forms than a value is followed with, so that
+    names of it were lost without a warning.
 13. **The records of a batch job** keep their object in a local list or a map that the code adds them to, also where a
     variable of the class holds the text of the query that `start` gives back.
 
@@ -118,9 +125,6 @@ never puts together:
   `String name = Hue.class.getName();` does. Where both stand in one expression, it is.
 - A field that `get` names of a record that a parameter of the type `SObject` holds is not known.
 - A field that a parameter names and that the code writes only as a token, `Tint_Rule__mdt.Aim__c`, is not known.
-- A condition on a field of the record that a map gives for a key, as `if (tones.get(rim).Gloss__c == 'a')`, leaves no
-  key out: what the code adds under it is read for each key. So a text that the code makes of some columns is read for
-  each, and names nothing that the columns do not.
 - In one method that fills a map under a key which `get` of a record names, `tones.put((String) rule.get(asked), rule)`,
   and goes through its keys, a key goes with each of the records. A helper that is handed the map reads the two
   together.

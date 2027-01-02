@@ -394,20 +394,21 @@ packages/cli   the `orglens` binary                            imports only `@sf
   that would add a name, is read with a field that is not known (`withAField`, decision record 0264). The ways of a list
   of columns become one text, in which a column stands under the conditions of the ways that hold it and goes with its
   comma where a call rules them out (`waysInOne`, `withoutParts`), and a key of a map of records of a custom metadata
-  type goes with the record under it (`isOfValue`). A field of a record of a custom metadata type that holds a text by
-  its file, or by the files of its records where no file of the snapshot defines it (decision record 0224), gives the
-  texts the records of the snapshot hold, of the records the code names with `getInstance` or `getAll().get`, of those
-  that can meet the conditions of the query in brackets that gives them, the ones `AND` joins that compare a field with
-  a text or a flag (decision record 0223), or by `=` or `!=` with a value the code writes or a `String` or `Boolean`
-  parameter the method never assigns, whose value each call says, also of the records the method gives back (`chosen`
-  and `recordsGiven`, decision record 0230), or of every one, at the place where the code reads the field, and a field
-  set the code names, by a text or a token, reads the fields it shows there (decision record 0092). Where the code reads
-  the field on a local variable, a parameter or the variable of a loop that it never assigns again and whose fields it
-  does not set, each text is made under the condition that the variable holds a record that holds it, so the texts of
-  two fields read on one variable go together only as one record holds them. A call drops such a condition on a variable
-  of the method it calls and keeps one on the caller's, and a variable declared before a loop drops those on the
-  variables of the loop (decision record 0171). A value is followed as at most 16 forms of texts, as at most 1,024 texts
-  of one form, which differ only in what metadata holds, as the texts the records of a type hold in one field, and as at
+  type goes with the record under it (`isOfValue`), as does a condition on that record (`saidOfKey`). A field of a
+  record of a custom metadata type that holds a text by its file, or by the files of its records where no file of the
+  snapshot defines it (decision record 0224), gives the texts the records of the snapshot hold, of the records the code
+  names with `getInstance` or `getAll().get`, of those that can meet the conditions of the query in brackets that gives
+  them, the ones `AND` joins that compare a field with a text or a flag (decision record 0223), or by `=` or `!=` with a
+  value the code writes or a `String` or `Boolean` parameter the method never assigns, whose value each call says, also
+  of the records the method gives back (`chosen` and `recordsGiven`, decision record 0230), or of every one, at the
+  place where the code reads the field, and a field set the code names, by a text or a token, reads the fields it shows
+  there (decision record 0092). Where the code reads the field on a local variable, a parameter or the variable of a
+  loop that it never assigns again and whose fields it does not set, each text is made under the condition that the
+  variable holds a record that holds it, so the texts of two fields read on one variable go together only as one record
+  holds them. A call drops such a condition on a variable of the method it calls and keeps one on the caller's, and a
+  variable declared before a loop drops those on the variables of the loop (decision record 0171). A value is followed
+  as at most 16 forms of texts, as at most 1,024 texts of one form, which differ only in what metadata holds, as the
+  texts the records of a type hold in one field, and as at
   most 1,048,576 pieces in all. Two values of more than 1,024 pairs are put together by their forms: the texts of two
   forms of that many pairs or fewer each with each, and of two forms of more, two texts where one record makes both, and
   a text beside a part that is not known, which stands for the texts of the other form (`formOf`, `paired` and `standIn`
