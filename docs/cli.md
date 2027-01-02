@@ -1222,7 +1222,10 @@ gives two variables of an object stays together (decision record
 [0261](adr/0261-an-object-is-read-with-what-the-code-that-makes-it-gives-it.md)). What a method does with the variables
 of its object, as `run()` of a class that puts a query together, is read at each call on an object that the code makes
 at a known place, and the member that calls it refers to what that object holds there (decision record
-[0263](adr/0263-a-class-that-uses-what-it-holds-is-read-for-each-use.md)). A field of a record of a custom metadata type that holds a text gives the texts
+[0263](adr/0263-a-class-that-uses-what-it-holds-is-read-for-each-use.md)). A property that only keeps a value is such a
+variable, a flag that keeps the answer of a condition chooses the ways as the condition does, and a field of a record of
+a custom metadata type that the code asks for by its name holds what the same field after a dot does (decision record
+[0264](adr/0264-what-the-code-keeps-or-asks-for-in-another-way-is-read.md)). A field of a record of a custom metadata type that holds a text gives the texts
 that the records of the snapshot hold, and a field set that the code names reads the fields it shows (decision record
 0092). A field that no file of the snapshot defines, as in a repository that holds the records of a type and not each of
 its fields, holds the values that the files of the records give the type `xsd:string`, with a part that is not known

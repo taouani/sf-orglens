@@ -106,6 +106,7 @@ import {
   either as eitherText,
   EVERY_KEY,
   formatted,
+  fieldIn,
   freed,
   heldByCalls,
   heldByNew,
@@ -248,6 +249,7 @@ import {
   isFolded,
   isFollowed,
   isGivenByNone,
+  isOfNoRecord,
   isOfNothing,
   isOfOneRecord,
   isOfSomeRecord,
@@ -256,6 +258,7 @@ import {
   isGivenAt,
   isGivenOnlyAt,
   OF_NO_RECORD,
+  plus,
   OF_ONE_OBJECT,
   isMadeWith,
   joinedRight,
@@ -3763,6 +3766,9 @@ class Resolver implements ApexResolver {
   private mapNames: Map<string, ComponentKey[]> | undefined;
   /** Where members make the objects that they keep to themselves (`placesKept`). */
   private kept: ReadonlySet<string> | undefined;
+  /** The names of custom fields that are texts of the code, and those that are fields of a type (`fieldsWritten`). */
+  private literals: readonly string[] | undefined;
+  private readonly writtenFields = new Map<string, readonly string[]>();
   /**
    * The values the calls of a method give a parameter, by the key of the method and its place (`valuesGiven`), with
    * whether every call gives one, and the parameters that were asked about for them.
@@ -6815,7 +6821,7 @@ class Resolver implements ApexResolver {
    */
   private madeHere(texts: Texts): Texts {
     const made = madeWhere(texts, this.context.under ?? []);
-    return made.length === 0 && texts.length > 0 ? OF_NO_RECORD : made;
+    return made.length > 0 || texts.length === 0 ? made : texts.every(isOfNoRecord) ? texts : OF_NO_RECORD;
   }
 
   /**
@@ -8528,9 +8534,7 @@ class Resolver implements ApexResolver {
   /** Whether no code of the snapshot, and none outside it, does more with a list of a class than read it (`doesWith`). */
   private isOnlyRead(member: VarInfo): boolean {
     const name = foldName(this.shortName(member));
-    const plain = this.plainOf(member);
-    if (plain?.modifiers.some((one) => one === 'global' || one === 'webservice') !== false) return false;
-    if (this.isSetOnPage(member)) return false;
+    if (member.field?.modifiers.some((one) => one === 'global' || one === 'webservice') !== false) return false;
     return this.usersOf(name).every((key) => {
       const one = this.members.get(key);
       if (one === undefined) return true;
@@ -9166,7 +9170,9 @@ class Resolver implements ApexResolver {
         const text = left.byRecords === true || right.byRecords === true ? prim('string') : type;
         // `'SELECT ' + fields + ' FROM Invoice__c'` puts texts together.
         if (expr.op.trim() !== '+' || text.k !== 'prim' || text.name !== 'string') return { type };
-        return { type: text, texts: joined(this.joinable(left, expr.left), this.joinable(right, expr.right)) };
+        const textsOf = (value: Value, of: Expr): Texts =>
+          of.kind === 'binary' && value.texts?.length === 0 ? [] : this.joinable(value, of);
+        return { type: text, texts: plus(textsOf(left, expr.left), textsOf(right, expr.right)) };
       }
       case 'unary': {
         const steps = expr.op.includes('++') || expr.op.includes('--');
@@ -11696,20 +11702,50 @@ class Resolver implements ApexResolver {
 
   /**
    * What `record.get(name)` gives (decision record 0264): of a record of a custom metadata type, where each text that the
-   * name can be is known, what the records hold in the field of that name, as `record.Name` gives it (`heldIn`).
+   * name can be is known, what the records hold in the field of that name, as `record.Name` gives it (`heldIn`). Of a
+   * name that the calls of the method give, that of each field that the code names anywhere (`fieldsWritten`), for the
+   * calls that give it.
    */
   private heldByName(record: RecordType, names: Texts | undefined, at: Name, subject: number | undefined): Value {
     const value: Value = { type: prim('object') };
     if (names === undefined || record.or !== undefined || !/__mdt$/i.test(record.object ?? '')) return value;
     const all: Text[] = [];
+    const ways: { readonly text: string; readonly of: readonly Condition[] }[] = [];
     for (const name of names) {
       const text = known(name);
-      const held = text === undefined ? undefined : this.heldIn(record, { text, at: at.at }, value, subject).texts;
+      const param = text === undefined ? handedOn([name]) : undefined;
+      const written = param === undefined ? [] : this.fieldsWritten(record.object ?? '');
+      if (text !== undefined) ways.push({ text, of: conditionsOf(name) });
+      else if (param === undefined || written.length === 0) return value;
+      else {
+        const isOne = (is: boolean, values: readonly string[]): readonly Condition[] => [
+          ...conditionsOf(name),
+          { param, is, values, folded: true },
+        ];
+        ways.push(...written.map((one) => ({ text: one, of: isOne(true, [one]) })));
+        all.push(...under([holeText(at.at, 'text')], isOne(false, written)));
+      }
+    }
+    for (const { text, of } of ways) {
+      const held = this.heldIn(record, { text, at: at.at }, value, subject).texts;
       if (held === undefined) return value;
-      all.push(...under(held, conditionsOf(name)).filter((one) => canHold(conditionsOf(one))));
+      all.push(...under(held, of).filter((one) => canHold(conditionsOf(one))));
       if (all.length > MOST_HELD) return value;
     }
-    return { ...value, texts: distinct(all), byRecords: true };
+    // The member that is reported reads only the fields that its calls name.
+    const texts = this.context.method === undefined ? all : asCalled(all, (param) => this.valuesOfParam(param));
+    return { ...value, texts: distinct(texts), byRecords: true };
+  }
+
+  /** The fields of a custom metadata type that a text in the code names and whose texts the records hold. */
+  private fieldsWritten(type: string): readonly string[] {
+    this.literals ??= literalsIn([...this.members.values()].flatMap((one) => bodiesOf(one.part.syntax)));
+    const key = foldName(type);
+    const kept = this.writtenFields.get(key);
+    if (kept !== undefined) return kept;
+    const fields = this.literals.filter((one) => this.schema.held(type, one) !== undefined);
+    this.writtenFields.set(key, fields);
+    return fields;
   }
 
   /** `getSObjectType()` of a record, or of a list of such. */
@@ -11749,7 +11785,7 @@ class Resolver implements ApexResolver {
       if (ofOthers.has(index)) continue;
       this.own(text);
       this.reading(text);
-      const found = nameIn(text);
+      const found = fieldIn(text);
       if ('unknown' in found && this.isUnsaid(found)) continue;
       if ('name' in found) {
         const name = Resolver.named(found.name, sink);
@@ -11920,7 +11956,7 @@ class Resolver implements ApexResolver {
     for (const [index, [first, second]] of all.entries()) {
       if (ofOthers.has(index) || (notHeld[index] ?? []).length > 0) continue;
       const object = nameIn(first);
-      const field = nameIn(second);
+      const field = fieldIn(second);
       // What `get` reads of a row of a query with an aggregate function is no field: the query reads the fields.
       if ('name' in object && isRowOfAggregates({ k: 'named', name: object.name.text })) continue;
       // The method keeps only pairs that hold a parameter for its calls: each is the caller's, who gives a part of it.
@@ -12229,7 +12265,7 @@ class Resolver implements ApexResolver {
     for (const text of texts) {
       this.own(text);
       this.reading(text);
-      const one = nameIn(text);
+      const one = fieldIn(text);
       if ('unknown' in one && this.isUnsaid(one)) continue;
       if ('name' in one) {
         const name = Resolver.named(one.name, sink);
@@ -17409,7 +17445,10 @@ class Resolver implements ApexResolver {
       // Of a text that stands for others, each call of the method reads the same ones again.
       const key = `${kind} ${source}`;
       if (this.parsed.has(key)) return this.parsed.get(key);
-      const made = kind === 'soql' ? reader.parseQuery(source) : reader.parseSearch(source);
+      const read = (one: string): Query | Search | undefined =>
+        kind === 'soql' ? reader.parseQuery(one) : reader.parseSearch(one);
+      const plain = withPlainAliases(source);
+      const made = read(source) ?? (plain === source ? undefined : read(plain));
       if (this.parsed.size >= MOST_PARSED) this.parsed.clear();
       this.parsed.set(key, made);
       return made;
@@ -18107,6 +18146,26 @@ const aliasesIn = (text: string): { readonly alias: string; readonly object: str
   );
 /** What `writtenText` writes for a value that is no literal: a character that no text of a query holds. */
 const ANY_WORD = '\0';
+
+/**
+ * A text of a query where no alias is a path. Code that gives `name + 'Label'` for an alias only to some of its names
+ * is read as one that gives each name one, also `Tile__r.Brim__c`, of which Apex would not make a query (decision
+ * record 0264). Each character keeps its place.
+ */
+const withPlainAliases = (source: string): string =>
+  source.replace(/\)\s*[A-Za-z]\w*(?:\.\w+)+/g, (found) => found.replaceAll('.', '_'));
+
+/** The names of custom fields that are texts of the code, each once, whatever its letters. */
+function literalsIn(bodies: readonly (Stmt | Expr | undefined)[]): string[] {
+  const all = new Map<string, string>();
+  for (const body of bodies) {
+    eachExprAndBind(body, (expr) => {
+      const text = expr.kind === 'string' ? known(literalText(expr.at, expr.raw)) : undefined;
+      if (text !== undefined && /^\w+__c$/i.test(text) && !all.has(foldName(text))) all.set(foldName(text), text);
+    });
+  }
+  return [...all.values()];
+}
 
 /** Whether a name is one that the code writes so, where each value that is no literal can be any part of a name. */
 function isWrittenAs(name: string, written: string): boolean {

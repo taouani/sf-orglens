@@ -208,6 +208,12 @@ describe('a field of a record of a custom metadata type that the code reads by i
     expect(named([unsure])['go']).toContain('swatch.?');
   });
 
+  it('holds in a helper what the fields hold that the calls name, and no more', () => {
+    const query = "Database.query('SELECT ' + (String) rule.get(one) + ' FROM ' + rule.Of__c);";
+    const helper = `static void begin(Tint_Rule__mdt rule, String one) { ${query} }`;
+    expect(named([helper, loop("begin(rule, 'Aim__c');")])).toEqual({ begin: each });
+  });
+
   it('names a field of the record that a helper is handed', () => {
     const helper =
       "static Object fills(SObject swatch, Tint_Rule__mdt rule) { return swatch.get((String) rule.get('Aim__c')); }";
@@ -249,5 +255,99 @@ describe('the object that the records of a list are of', () => {
     const all = namedByText(reader, [helper(body), uses[0] ?? '', more], undefined, {}, {}, OBJECTS);
     // No file holds a share object. That of an account is one that every org has, with `AccountId`.
     expect(all).toEqual({ go: ['none.parentid'], other: [ELSE] });
+  });
+
+  it('is that of the records of a list of the class which the code puts into one of its own', () => {
+    const rows = 'for (SObject swatch : swatches) { more.add(swatch); } for (SObject tile : more) tile.get(rim);';
+    const hue = [
+      'List<SObject> swatches; String rim;',
+      'public Hue(List<SObject> some, String rim) { swatches = some; this.rim = rim; }',
+      `public void run() { List<SObject> more = new List<SObject>(); ${rows} }`,
+      'public void begins() { swatches = new List<SObject>(swatches); reads(); }',
+      'void reads() { for (SObject swatch : swatches) swatch.get(rim); }',
+    ];
+    const of = (run: string): readonly string[] => [
+      `static void go() { new Hue([SELECT Id FROM Swatch__c], 'Red__c').${run}(); }`,
+      `static void other() { new Hue([SELECT Id FROM Tile__c], 'Brim__c').${run}(); }`,
+    ];
+    const each = { go: ['swatch.red'], other: ['tile.brim'] };
+    expect(named(of('run'), hue)).toEqual(each);
+    expect(named(of('begins'), hue)).toEqual(each);
+  });
+
+  it('is known also where another use gives the class no list', () => {
+    const hue = [
+      'List<SObject> swatches; public Hue(List<SObject> some) { swatches = some; }',
+      'public Hue() { }',
+      'public void run() { List<SObject> more = new List<SObject>(); for (SObject swatch : swatches) more.add(swatch); update more; }',
+    ];
+    const sorter = [
+      'static void go() { new Hue([SELECT Id FROM Swatch__c]).run(); }',
+      'static void other() { new Hue().run(); }',
+    ];
+    const classes = { Hue: ['public class Hue {', ...hue, '}'] };
+    expect(namedByText(reader, sorter, 'dml', {}, classes, OBJECTS)).toEqual({ go: ['update swatch'] });
+  });
+
+  it('stays that of a list of the class which the code gives a list of its own, filled from it', () => {
+    const fill = 'for (SObject swatch : swatches) { more.add(swatch); } swatches = more;';
+    const hue = [
+      'List<SObject> swatches; String rim;',
+      'public Hue(List<SObject> some, String rim) { swatches = new List<SObject>(some); this.rim = rim; }',
+      `public void run() { List<SObject> more = new List<SObject>(); ${fill} reads(); }`,
+      'void reads() { for (SObject swatch : swatches) swatch.get(rim); }',
+    ];
+    const sorter = [
+      "static void go() { new Hue([SELECT Id FROM Swatch__c], 'Red__c').run(); }",
+      "static void other() { new Hue([SELECT Id FROM Tile__c], 'Brim__c').run(); }",
+    ];
+    expect(named(sorter, hue)).toEqual({ go: ['swatch.red'], other: ['tile.brim'] });
+  });
+});
+
+describe('what one constructor gives the variables of a class that Salesforce runs', () => {
+  const uses = (give: (name: string) => string): readonly string[] => [
+    `static void go() { System.enqueueJob(new Hue(${give('Swatch__c')})); }`,
+    `static void other() { System.enqueueJob(new Hue(${give('Tile__c')})); }`,
+  ];
+  const hue = (members: string, made: string, run: string): Record<string, readonly string[]> => ({
+    Hue: [
+      'public class Hue implements Queueable {',
+      `String name; ${members}`,
+      made,
+      `public void execute(QueueableContext context) { ${run} }`,
+      '}',
+    ],
+  });
+  const all = (sorter: readonly string[], classes: Record<string, readonly string[]>): string[] | undefined =>
+    namedByText(reader, sorter, undefined, {}, classes, OBJECTS)['execute'];
+
+  it.each([
+    ['a flag', 'Boolean wide;', "wide = name == 'Swatch__c';", 'wide'],
+    ['a text', 'String tone;', "tone = name == 'Swatch__c' ? 'a' : 'b';", "tone == 'a'"],
+  ])('goes together in what the class reads, %s and a name', (_, members, gives, asks) => {
+    const made = `public Hue(String name) { this.name = name; ${gives} }`;
+    const run = `Database.query('SELECT ' + (${asks} ? 'Red__c' : 'Brim__c') + ' FROM ' + name);`;
+    expect(
+      all(
+        uses((name) => `'${name}'`),
+        hue(members, made, run),
+      ),
+    ).toEqual([...SWATCH, ...TILE]);
+  });
+
+  it('goes with the records that only some of the uses give', () => {
+    const made = [
+      'public Hue(List<SObject> swatches, Map<Id, SObject> before) {',
+      'this.swatches = swatches; this.before = before;',
+      'name = swatches[0].getSObjectType().getDescribe().getName(); }',
+    ].join(' ');
+    const run =
+      "String rim = name == 'Swatch__c' ? 'Red__c' : 'Brim__c'; " +
+      'for (SObject swatch : swatches) before.get(swatch.Id).get(rim);';
+    const some = (name: string): string =>
+      `[SELECT Id FROM ${name}], ${name === 'Swatch__c' ? 'new Map<Id, SObject>([SELECT Id FROM Swatch__c])' : 'null'}`;
+    const members = 'List<SObject> swatches; Map<Id, SObject> before;';
+    expect(all(uses(some), hue(members, made, run))).toEqual(['swatch.red']);
   });
 });

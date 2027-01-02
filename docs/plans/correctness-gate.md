@@ -125,6 +125,8 @@ hand. The gate adds what those proofs lack. At its end:
   (decision record 0260). The fourth step read the objects of one class that many places use with each other's values
   on a large org, and decision record 0261 corrects it. On 1 January 2027 the maintainer chose a third round of six
   steps. The first reads a class that uses what its variables hold for each use (decision record 0263).
+  The fourth, in two parts, reads what a snapshot holds the answer to although the code keeps it, or asks for it, in
+  another way: the first part is decision record 0264.
 - Any faster refresh beyond the four steps of (b) of Q6, such as taking over objects, whose date does not follow
   their parts (run 39).
 

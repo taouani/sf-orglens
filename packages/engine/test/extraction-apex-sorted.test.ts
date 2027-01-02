@@ -139,6 +139,10 @@ describe('a condition on a field of a record of custom metadata', () => {
     const adds = "names.add('Grey__c'); if (rule.Hue__c == 'mauve') names.add(rule.Aim__c);";
     const list = `List<String> names = new List<String>(); ${EACH} { ${adds} }`;
     expect(found(`${list} Database.query('SELECT ' + String.join(names, ',') + ' FROM Swatch__c');`)).toEqual(['grey']);
+    const more = adds.replace('rule.Aim__c', "'toLabel(' + rule.Aim__c + ')' + rule.Hue__c + 'Blue__c'");
+    expect(
+      found(`${list.replace(adds, more)} Database.query('SELECT ' + String.join(names, ',') + ' FROM Swatch__c');`),
+    ).toEqual(['grey']);
     const text = `String q = 'Grey__c'; ${EACH} { if (rule.Hue__c == 'mauve') q += ', ' + rule.Aim__c; }`;
     expect(found(`${text} Database.query('SELECT ' + q + ' FROM Swatch__c');`)).toEqual(['grey']);
   });

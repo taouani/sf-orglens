@@ -1,0 +1,180 @@
+/**
+ * The columns of a query that the records of a custom metadata type hold, and that helpers put together (decision record
+ * 0264): a field whose name the calls give, records asked for with a list of one text, a map of the records by their
+ * column, and the text that a helper makes of its keys.
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { loadApexReader } from '../src/extraction/apex-reader.ts';
+import type { ApexReader } from '../src/extraction/apex-syntax.ts';
+import { namedByText } from './helpers/named-by-text.ts';
+
+let reader: ApexReader;
+beforeAll(async () => {
+  reader = await loadApexReader();
+});
+
+type Records = Readonly<Record<string, Readonly<Record<string, string | null>>>>;
+
+const OBJECTS = { Swatch__c: ['Red__c', 'Blue__c', 'Hue__c'], Tile__c: ['Brim__c', 'Crest__c'] };
+
+/**
+ * What the methods of `Sorter` name of the two objects, and not what they name of the settings. A method that leaves a
+ * warning is among them, with `! ?`.
+ */
+const named = (members: readonly string[], records: Records = {}): Record<string, string[]> => {
+  const all = Object.entries(namedByText(reader, members, undefined, records, {}, OBJECTS));
+  const ofThem = all.map(([method, what]) => [method, what.filter((one) => one !== '')] as const);
+  return Object.fromEntries(ofThem.filter(([, what]) => what.length > 0));
+};
+
+/** The settings of an object, by the column that the field `asked` of each holds. */
+const rims = (where = '= :name', asked = 'rule.get(asked)'): string =>
+  [
+    'static Map<String, Tint_Rule__mdt> rims(String name, String asked) {',
+    'Map<String, Tint_Rule__mdt> tones = new Map<String, Tint_Rule__mdt>();',
+    `for (Tint_Rule__mdt rule : [SELECT Of__c, Aim__c, Coat__c FROM Tint_Rule__mdt WHERE Of__c ${where}]) {`,
+    `String rim = String.valueOf(${asked}); if (!tones.containsKey(rim)) { tones.put(rim, rule); } }`,
+    'return tones; }',
+  ].join(' ');
+
+/** A query of the columns that a helper makes of the keys of the map it is handed. */
+const fills = (body = 'brims.add(rim);', columns = "String.join(brims, ', ')"): readonly string[] => [
+  `static String columnsIn(Map<String, Tint_Rule__mdt> tones) { List<String> brims = new List<String>(); ` +
+    `for (String rim : tones.keySet()) { Tint_Rule__mdt rule = tones.get(rim); ${body} } return ${columns}; }`,
+  'static void begin(String name, String asked) { ' +
+    "Database.query('SELECT ' + columnsIn(rims(name, asked)) + ' FROM ' + name); }",
+];
+
+/** The same where the helper makes the whole query, with the end that the call gives, or the columns alone. */
+const withTail = (body: string): readonly string[] => [
+  (fills(body, "rimless ? String.join(brims, ', ') : 'SELECT ' + String.join(brims, ', ') + tail")[0] ?? '').replace(
+    'tones) {',
+    'tones, String tail, Boolean rimless) {',
+  ),
+  [
+    'static void begin(String name, String asked, String tail) {',
+    "Map<String, Tint_Rule__mdt> tones = rims(name, asked); if (tail == null) { tail = ' FROM ' + name; }",
+    'Database.query(columnsIn(tones, tail, false)); }',
+  ].join(' '),
+];
+const tailed = (name: string): string => `begin('${name}', 'Aim__c', ' FROM ${name}');`;
+
+const SWATCH = "static void go() { begin('Swatch__c', 'Aim__c'); }";
+const TILE = "static void other() { begin('Tile__c', 'Aim__c'); }";
+const BOTH = { go: ['swatch', 'swatch.red'], other: ['tile', 'tile.brim'] };
+
+describe('a field of a record of a custom metadata type whose name the calls give', () => {
+  it('holds what the field that each call names holds', () => {
+    const uses = [SWATCH, "static void other() { begin('Swatch__c', 'Gloss__c'); }"];
+    expect(named([rims(), ...fills(), ...uses])).toEqual({
+      go: ['swatch', 'swatch.red'],
+      other: ['swatch', 'swatch.blue'],
+    });
+  });
+
+  it('holds nothing known for a call that names a field that the records lack', () => {
+    const uses = [SWATCH, "static void other(String asked) { begin('Swatch__c', asked); }"];
+    const all = named([rims(), ...fills(), ...uses]);
+    expect(all).toMatchObject({ go: ['swatch', 'swatch.red'] });
+    expect(all['other']).toContain('swatch.?');
+  });
+});
+
+describe('the records that a query asks for with a list of one text', () => {
+  it.each([
+    ['in the query', [rims('IN :new List<String>{ name }')]],
+    [
+      'that one method hands another',
+      [
+        rims().replace(/\[SELECT.*:name\]/, 'swatches(name)'),
+        'static List<Tint_Rule__mdt> swatches(String name) { return swatches(new List<String>{ name }); }',
+        'static List<Tint_Rule__mdt> swatches(List<String> names) { ' +
+          'return [SELECT Of__c, Aim__c, Coat__c FROM Tint_Rule__mdt WHERE Of__c IN :names]; }',
+      ],
+    ],
+  ])('are those of the text, %s', (_, helpers) => {
+    expect(named([...helpers, ...fills(), SWATCH, TILE])).toEqual(BOTH);
+  });
+});
+
+describe('the columns that a helper makes of the keys of a map it is handed', () => {
+  const sorter = (body: string, columns?: string): readonly string[] => [rims(), ...fills(body, columns), SWATCH, TILE];
+
+  it('name each key where the code writes it more than once into a text', () => {
+    expect(named(sorter("brims.add('toLabel(' + rim + ') ' + rim + 'Spare');"))).toEqual(BOTH);
+  });
+
+  it('are as many as the map holds, also where the code adds more for each, or for some', () => {
+    const more = "brims.add(rim); if (rule.Coat__c != null) { brims.add('toLabel(' + rim + ') spare'); }";
+    expect(named(sorter(more))).toEqual(BOTH);
+  });
+
+  it('are none where the map holds nothing, and then no separator is left of them', () => {
+    const more = "brims.add(rim); brims.add('toLabel(' + rim + ') spare');";
+    const columns = "(brims.isEmpty() ? '' : String.join(brims, ', ') + ', ') + 'Id'";
+    const none = "static void other() { begin('Stray__c', 'Aim__c'); }";
+    const all = named([rims(), ...fills(more, columns), SWATCH, none]);
+    // No file holds the object, and nothing else of the query is lost.
+    expect(all).toEqual({ go: ['swatch', 'swatch.red'], other: ['none.stray'] });
+  });
+
+  it('are read whole where the records choose what is added, and another call asks for the columns alone', () => {
+    const more =
+      "brims.add(rim); if (rule.Coat__c == 'a') { brims.add('convertCurrency(' + rim + ') ' + rim + 'Spare'); } " +
+      "else if (rule.Gloss__c == 'b') { brims.add('toLabel(' + rim + ')' + rule.Coat__c + 'Spare'); }";
+    const uses = [`static void go() { ${tailed('Swatch__c')} }`, `static void other() { ${tailed('Tile__c')} }`];
+    const all = named([rims(), ...withTail(more), ...uses], {
+      Mild: { Of__c: 'Swatch__c', Aim__c: 'Blue__c', Coat__c: 'd', Gloss__c: 'd' },
+      Bare: { Of__c: 'Swatch__c', Aim__c: 'Hue__c', Coat__c: 'e', Gloss__c: 'b' },
+    });
+    expect(all).toEqual({ go: ['swatch', 'swatch.blue', 'swatch.hue', 'swatch.red'], other: BOTH.other });
+  });
+
+  it('name a path whose alias the code would make a path too', () => {
+    const records = { Mild: { Of__c: 'Swatch__c', Aim__c: 'Owner.Name' } };
+    const body = "brims.add(rim); brims.add('toLabel(' + rim + ') ' + rim + 'Spare');";
+    expect(named(sorter(body), records)).toMatchObject({ go: ['swatch', 'swatch.red'] });
+  });
+
+  it('go with the object of each call, of more objects than a value has forms, each with another number of them', () => {
+    const many = Array.from({ length: 18 }, (_, place) => ({
+      spot: `Spot_${String(place)}`,
+      hems: Array.from({ length: place + 1 }, (_hem, index) => `Hem_${String(place)}_${String(index)}`),
+    }));
+    // One column of each object has an alias, and the one after it a label with a text of its own: of so many texts, some
+    // are not known, which leaves a part of each query that is not.
+    const glosses: Readonly<Record<number, string>> = { 1: 'a', 2: 'b' };
+    const records = Object.fromEntries(
+      many.flatMap(({ spot, hems }) =>
+        hems.map((hem, index) => [
+          `Mild_${hem}`,
+          { Of__c: `${spot}__c`, Aim__c: `${hem}__c`, Gloss__c: glosses[index] ?? 'd', Coat__c: hem.toLowerCase() },
+        ]),
+      ),
+    );
+    const body =
+      "brims.add(rim); if (rule.Gloss__c == 'a') { brims.add('convertCurrency(' + rim + ') ' + rim + 'Spare'); } " +
+      "else if (rule.Gloss__c == 'b') { brims.add('toLabel(' + rim + ')' + rule.Coat__c + 'Spare'); }";
+    const objects = Object.fromEntries(many.map(({ spot, hems }) => [`${spot}__c`, hems.map((hem) => `${hem}__c`)]));
+    const uses = many.map(({ spot }, place) => `static void go${String(place)}() { ${tailed(`${spot}__c`)} }`);
+    const all = namedByText(reader, [rims(), ...withTail(body), ...uses], undefined, records, {}, objects);
+    many.forEach(({ spot, hems }, place) => {
+      const of = spot.toLowerCase();
+      const columns = hems.map((hem) => `${of}.${hem.toLowerCase()}`);
+      const named = all[`go${String(place)}`]?.filter((one) => one !== '');
+      expect(named?.sort(), spot).toEqual([of, `${of}.?`, ...columns].sort());
+    });
+  });
+});
+
+describe('a path as the name of one field', () => {
+  it('names none, as no map of fields holds it', () => {
+    const body = "Schema.SObjectType.Swatch__c.fields.getMap().get(name); new Swatch__c().get('Red__c');";
+    const sorter = [`static void begin(String name) { ${body} }`, "static void go() { begin('Stray__r.Brim__c'); }"];
+    expect(named(sorter)).toEqual({ begin: ['swatch.red'] });
+    expect(named([...sorter, "static void other() { begin('Blue__c'); }"])).toEqual({
+      begin: ['swatch.red'],
+      other: ['swatch.blue'],
+    });
+  });
+});

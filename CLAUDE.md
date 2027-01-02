@@ -384,7 +384,13 @@ packages/cli   the `orglens` binary                            imports only `@sf
   (`heldBeside`, decision record 0263). That calls give two texts holds them together only where one call gives each
   (`isOfBoth`), and a piece of a text that stands for others keeps which conditions of the text it was not made under
   (`Piece.apart`), so that `isCrossed` asks each piece alone. A pair that nothing of the code ties is sorted by what the
-  snapshot knows.
+  snapshot knows. A property that only keeps a value is a variable of its class (`plainOf`), a `Boolean` that keeps the
+  answer of a condition chooses the ways as the condition does (`Local.says`, `saidByAnswer`, `flagHanded`),
+  `record.get(name)` of a record of a custom metadata type gives what `record.Name` gives, of a name the calls give each
+  custom field that the code names anywhere (`heldByName`, `fieldsWritten`), and a list of records has the object that
+  it is declared with or that a call hands (`tokenOf`). What a helper writes of an item more than once into one text is
+  the same item (`ITSELF`), or nothing at each place for an empty list (`EMPTY`), and the texts of such lists are of
+  one form however many items each holds (`formBy`, decision record 0264).
   A field of a record of a custom metadata type that holds a text by its
   file, or by the files of its records where no file of the snapshot defines it (decision record 0224), gives the texts
   the records of the snapshot hold, of the records the code names with `getInstance` or `getAll().get`, of those that

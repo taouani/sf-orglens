@@ -27,15 +27,19 @@ import {
   listOf,
   literalText,
   loosened,
+  madeAt,
+  madeTogether,
   MOST_HELD,
   MOST_PIECES,
   MOST_TEXTS,
   nameIn,
   movedTo,
+  OF_NO_RECORD,
   ofEveryRound,
   OWN,
   ownIn,
   paramList,
+  plus,
   placed as placedAt,
   separated,
   under,
@@ -470,6 +474,21 @@ describe('a text of Apex', () => {
         ...Array.from({ length: 600 }, (_, index) => heldText(`Taper${String(index)}__c`, { line: 12, column: 4 })),
       ];
       expect(distinct(places)).toEqual(places);
+    });
+
+    it('counts what is made of the names of a list as one form however many they are (decision record 0264)', () => {
+      const word = (text: string): Text => literalText({ line: 9, column: 4 }, text);
+      const name = held(1, 'Glow', 3).flat();
+      /** Each of 20 texts says the pieces some times before the name of a field and the others after it. */
+      const each = (pieces: readonly Text[]): Text[] => {
+        const said = (times: number): Text => Array.from({ length: times }, () => pieces.flat()).flat();
+        return Array.from({ length: 20 }, (_, count) => [...said(count + 1), ...name, ...said(20 - count)]);
+      };
+      // What stands around a name, with the name in it, is said again for each name.
+      const made = each([word(', '), word('toLabel('), name, word(') '), word('Spare')]);
+      expect(distinct(made)).toEqual(made);
+      // What only the code writes is another text each time it is said again, and each is alone of its form.
+      expect(distinct(each([word(', '), word('Spare')]))).toHaveLength(MOST_TEXTS);
     });
 
     it('does not read again a value that was told apart', () => {
@@ -912,6 +931,31 @@ describe('a text of Apex', () => {
     expect(made(3)).toEqual([of(...cases(3))]);
     expect(made(256)).toEqual([of(...cases(256))]);
     expect(made(257)).toEqual([]);
+  });
+
+  it('is the rest of a text that the code makes for no record, with what it writes after that (decision record 0264)', () => {
+    const word = (text: string): Texts => [literalText({ line: 1, column: 1 }, text)];
+    expect(plus(word('a'), word('b')).map(known)).toEqual(['ab']);
+    const nothing = plus(word('SELECT '), OF_NO_RECORD);
+    expect(nothing).toEqual([]);
+    const rest = plus(plus(nothing, word(' FROM ')), word('Lamp__c'));
+    expect(rest.map(known)).toEqual([' FROM Lamp__c']);
+    // No way of the code makes it beside another text, as an item of a list.
+    expect(rest.map((text) => canHold(conditionsOf(text)))).toEqual([false]);
+    expect(plus(plus(nothing, word(' FROM ')), OF_NO_RECORD)).toEqual([]);
+  });
+
+  it('says at which places the objects are made that hold one of several texts, where each has a known place', () => {
+    const of = (text: string, ...made: readonly Condition[]): Texts =>
+      under([literalText({ line: 1, column: 1 }, text)], made);
+    const first = of('a', madeAt(1, 'one'));
+    expect(madeTogether([...first, ...of('b', madeAt(1, 'two'))])).toEqual([madeAt(1, 'one', 'two')]);
+    // A text that any object of the class can hold says nothing of where the object is made.
+    expect(madeTogether([...first, ...of('b')])).toEqual([]);
+    expect(madeTogether([...first, ...of('b', madeAt(2, 'two'))])).toEqual([]);
+    expect(madeTogether([])).toEqual([]);
+    const many = Array.from({ length: 33 }, (_, index) => `place ${String(index)}`);
+    expect(madeTogether([...first, ...of('b', madeAt(1, ...many))])).toEqual([]);
   });
 
   it('is changed as the methods of a text change it, and keeps the place of each character', () => {

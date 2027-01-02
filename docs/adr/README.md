@@ -276,6 +276,7 @@ decisions of the build either: they hold what the maintainer answered to the Pha
 | [0261](0261-an-object-is-read-with-what-the-code-that-makes-it-gives-it.md)         | An object is read with what the code that makes it gives it                                                              | Accepted                                                               |            |
 | [0262](0262-a-command-that-reads-brings-an-older-database-up-to-date.md)            | A command that only reads brings a database of an older version up to date                                               | Accepted                                                               |            |
 | [0263](0263-a-class-that-uses-what-it-holds-is-read-for-each-use.md)                | A class that uses what its variables hold is read for each use                                                           | Accepted                                                               |            |
+| [0264](0264-what-the-code-keeps-or-asks-for-in-another-way-is-read.md)              | What the code keeps, or asks for, in another way is read                                                                 | Accepted                                                               |
 
 ## Writing a record
 

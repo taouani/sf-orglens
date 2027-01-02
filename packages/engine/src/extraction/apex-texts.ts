@@ -963,6 +963,9 @@ function spreadItem(item: Piece[], how: 'each' | { readonly between: Texts }): P
   return only?.k === 'hole' && only.spread === 'list' && more === undefined ? [spreadAs(only, how)] : item;
 }
 
+/** An empty text, which a condition can stand at. */
+const EMPTY: Piece = { k: 'chars', text: '', at: undefined };
+
 /** The texts that `String.join` makes of a list of texts, with `between` between two items (decision record 0180). */
 export function separated(list: Texts, between: Texts): Texts {
   const all: Text[] = [];
@@ -984,7 +987,8 @@ export function separated(list: Texts, between: Texts): Texts {
     items.forEach((item, index) => {
       made = joined(index > 0 || ofParam ? joined(made, between) : made, [spreadItem(item, { between })]);
     });
-    for (const one of made) all.push(one);
+    // The text of a list that holds nothing is empty, and is made under its conditions as any other.
+    for (const one of made) all.push(one.length === 0 ? [EMPTY] : one);
   }
   return distinct(all);
 }
@@ -1319,6 +1323,9 @@ export function notEmpty(text: Text, without: Without): Text {
   return piece.without === without || piece.without === 'blank' ? text : [{ ...piece, without }];
 }
 
+/** In what a loop made of an item (`Wrap`): the item once more. */
+const ITSELF: Piece = { k: 'hole', at: undefined, of: 'text', spread: 'each' };
+
 /** A way of a list with what a loop makes of each of its items. */
 function wrapped(way: Text, wraps: readonly Wrap[]): Texts {
   const isList = ([only, more]: Text): boolean =>
@@ -1332,12 +1339,16 @@ function wrapped(way: Text, wraps: readonly Wrap[]): Texts {
     let all: Texts = [isList(item) ? asWhole(item) : item];
     if (!isList(item)) {
       const kept = first === undefined ? {} : keptOf(first);
-      const beside = (text: Text): Text => text.map((piece) => ({ ...piece, ...kept }));
       for (const wrap of wraps)
         all = madeLater(
           all.filter((text) => !isWithout(text, wrap.without)),
           wrap.changed,
-        ).map((text) => [...beside(wrap.before), ...text, ...beside(wrap.after)]);
+        ).map((text) => {
+          // Where the loop writes the item more than once into the text, each is the same one.
+          const filled = (pieces: Text): Text =>
+            pieces.flatMap((piece) => (piece === ITSELF ? text : [{ ...piece, ...kept }]));
+          return [...filled(wrap.before), ...text, ...filled(wrap.after)];
+        });
     }
     if (all.length > 0) made = joined(made, all.map(asItems));
   }
@@ -2953,9 +2964,14 @@ export const OF_NO_RECORD: Texts = [
   ],
 ];
 
+const isOfNobody = (condition: Condition): boolean => condition.param === NOBODY;
+
 /** Whether a text holds one of no record (`OF_NO_RECORD`). */
-const isOfNoRecord = (text: Text): boolean =>
-  text.some((piece) => piece.under?.some((condition) => condition.param === NOBODY) === true);
+export const isOfNoRecord = (text: Text): boolean => text.some((piece) => piece.under?.some(isOfNobody) === true);
+
+/** Whether a text is the rest of one that the code makes for no record (`plus`). */
+const isRest = (text: Text): boolean =>
+  isOfNoRecord(text) && text.every((piece) => piece.k !== 'hole' || piece.under?.some(isOfNobody) !== true);
 
 /** A condition that nothing meets, of a way that the code never goes: no variable has the number. */
 export const NEVER: Condition = { param: 2 ** 40, record: true, is: true, values: [], folded: true };
@@ -3082,18 +3098,32 @@ const formOf = (text: Text, key: string): string =>
     ? formBy(text, (piece) => (isHeld(piece) ? JSON.stringify({ held: heldForm(piece) }) : pieceKey(piece)))
     : key;
 
+/** The most pieces of what the code makes of one name of a list, with what stands before it, as `, toLabel(name)`. */
+const MOST_OF_ITEM = 8;
+
 /** The form of a text by those of its pieces. */
 function formBy(text: Text, formOfPiece: (piece: Piece) => string | number): string {
   const form = (pieces: Text): string => {
     const forms: (string | number)[] = [];
-    pieces.forEach((piece, index) => {
+    // For each form that is kept, how many pieces up to it metadata or a round gives.
+    const held: number[] = [];
+    const isSaidAgain = (length: number): boolean => {
+      const end = forms.length;
+      if (forms[end - 1] !== forms[end - 1 - length] || end < 2 * length) return false;
+      for (let index = end - length; index < end; index += 1) if (forms[index] !== forms[index - length]) return false;
+      return (held[end - 1] ?? 0) > (held[end - 1 - length] ?? 0);
+    };
+    for (const piece of pieces) {
       forms.push(formOfPiece(piece));
-      // The names of a list that one after another are put into one text are of one form however many they are.
-      const [a, b, c, d] = forms.slice(-4);
-      const before = pieces[index - 1];
-      if (d !== undefined && a === c && b === d && (isHeld(piece) || (before !== undefined && isHeld(before))))
-        forms.splice(-2);
-    });
+      held.push((held.at(-1) ?? 0) + (isHeld(piece) ? 1 : 0));
+      // What is made of the names of a list, one after another, is of one form however many they are.
+      for (let length = 2; length <= MOST_OF_ITEM; length += 1) {
+        if (!isSaidAgain(length)) continue;
+        forms.length -= length;
+        held.length -= length;
+        break;
+      }
+    }
     return forms.join(' ');
   };
   if (!text.some(isItem)) return form(text);
@@ -3836,6 +3866,19 @@ export function joined(a: Texts, b: Texts): Texts {
   return one ? alike(made.texts) : distinct(made.texts);
 }
 
+/**
+ * What `+` makes of two texts. Where it makes nothing of one, as of a text and one of no record (`OF_NO_RECORD`), what the
+ * code writes after it is the rest of a text that it makes for no record: a query is read for the object that the rest
+ * names, and a list that the code puts it into holds nothing of it (decision record 0264).
+ */
+export function plus(a: Texts, b: Texts): Texts {
+  const isLost = (texts: Texts): boolean => texts.every(isRest);
+  if (!isLost(a) && !isLost(b)) return joined(a, b);
+  const rest = (texts: Texts): Texts => (texts.length === 0 ? [[]] : without(texts, isOfNobody));
+  const made = joined(isLost(a) ? rest(a) : a, isLost(b) ? rest(b) : b);
+  return under(made, OF_NO_RECORD.flatMap(conditionsOf));
+}
+
 /** What stands between two texts that are read together (`pairsOf`), which no text of Apex holds. */
 const BETWEEN = '\u0000';
 
@@ -4159,7 +4202,7 @@ function ofRounds(text: Text, from: number): Text {
     if (!item.every(isBeside)) return item;
     const { loop, changed, without, wraps = [], ...hole } = piece;
     if (loop === undefined) return item;
-    const plain = (pieces: Text): Text => pieces.map((one) => inWhole(unconditioned(one)));
+    const plain = (pieces: Text): Text => pieces.map((one) => (one === piece ? ITSELF : inWhole(unconditioned(one))));
     const wrap: Wrap = {
       ...(without === undefined ? {} : { without }),
       ...(changed === undefined ? {} : { changed }),
@@ -4422,7 +4465,11 @@ function tiedArgs(texts: Texts, args: readonly (Given | undefined)[]): readonly 
     typeof given !== 'object' || !tied.has(param)
       ? given
       : given.flatMap((text, index) =>
-          under([text], [{ param: tieOf(param), record: true, is: true, values: [String(index)], folded: true }]),
+          under(
+            // An empty list, or an empty text, goes with itself as well.
+            [text.length === 0 ? [EMPTY] : text],
+            [{ param: tieOf(param), record: true, is: true, values: [String(index)], folded: true }],
+          ),
         ),
   );
 }
@@ -5386,6 +5433,17 @@ export function nameIn(
   if (whole !== undefined && NAME.test(whole)) return { name: { text: whole, at: start } };
   const hole = text.find((piece) => piece.k === 'hole');
   return { unknown: hole?.at ?? start };
+}
+
+const PATH = /^[A-Za-z]\w*(?:\.[A-Za-z]\w*)+$/;
+
+/**
+ * What a text is as the name of one field (`nameIn`). A path such as `Tile__r.Brim__c` names none: no map of the fields
+ * of an object holds it, and `get` of a record does not take it (decision record 0264).
+ */
+export function fieldIn(text: Text): ReturnType<typeof nameIn> {
+  const one = nameIn(text);
+  return 'name' in one || !PATH.test(known(text) ?? '') ? one : { ...one, none: true };
 }
 
 /** What the address of a request begins with where it goes through a named credential. */
