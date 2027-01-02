@@ -3326,86 +3326,6 @@ function isSameText(one: Text, other: Text): boolean {
   });
 }
 
-/** Whether two lists of conditions are the same, each condition at its place. */
-const areSame = (some: readonly Condition[] | undefined, others: readonly Condition[] | undefined): boolean =>
-  some === others ||
-  (some !== undefined &&
-    some.length === others?.length &&
-    some.every((one, index) => {
-      const other = others[index];
-      return one === other || (other !== undefined && conditionKey(one) === conditionKey(other));
-    }));
-
-/**
- * Whether two texts are the same as a whole: their pieces with the conditions they are made under, and the parts they
- * can be left without. The pieces of one part share the list of its conditions, and those of two parts do not.
- */
-function isSameWhole(one: Text, other: Text): boolean {
-  if (one === other) return true;
-  if (one.length !== other.length) return false;
-  const parts = new Map<readonly Condition[] | undefined, readonly Condition[] | undefined>();
-  const taken = new Set<readonly Condition[] | undefined>();
-  const isSamePart = (only: readonly Condition[] | undefined, beside: readonly Condition[] | undefined): boolean => {
-    if (parts.has(only)) return parts.get(only) === beside;
-    if (taken.has(beside) || !areSame(only, beside)) return false;
-    parts.set(only, beside);
-    taken.add(beside);
-    return true;
-  };
-  return one.every((piece, index) => {
-    const beside = other[index];
-    return (
-      beside !== undefined &&
-      isSamePart(piece.only, beside.only) &&
-      (piece === beside ||
-        (roundOf(piece) === roundOf(beside) &&
-          areSame(piece.under, beside.under) &&
-          areSame(piece.apart, beside.apart) &&
-          isSamePiece(piece, beside)))
-    );
-  });
-}
-
-/** What `unconditioned` takes from a piece besides its conditions. */
-const roundOf = (piece: Piece): number | boolean | undefined => (piece.k === 'hole' ? piece.loop : piece.round);
-
-/**
- * What was worked out of texts, by the whole of each (`isSameWhole`): the same value is read for a method and again for
- * each of its calls, and its texts are made anew each time. No more than `most` are kept.
- */
-export class ByText<T> {
-  private readonly all = new Map<string, { readonly text: Text; readonly made: T }[]>();
-  private size = 0;
-  private readonly most: number;
-
-  constructor(most: number) {
-    this.most = most;
-  }
-
-  get(text: Text): T | undefined {
-    return this.all.get(ByText.fromAfar(text))?.find((one) => isSameWhole(one.text, text))?.made;
-  }
-
-  set(text: Text, made: T): void {
-    if (this.size >= this.most) {
-      this.all.clear();
-      this.size = 0;
-    }
-    this.size += 1;
-    const key = ByText.fromAfar(text);
-    const same = this.all.get(key);
-    if (same === undefined) this.all.set(key, [{ text, made }]);
-    else same.push({ text, made });
-  }
-
-  /** What few texts share: how many pieces and how many characters a text has. */
-  private static fromAfar(text: Text): string {
-    let length = 0;
-    for (const piece of text) if (piece.k === 'chars') length += piece.text.length;
-    return `${String(text.length)} ${String(length)}`;
-  }
-}
-
 /**
  * The texts of a value of no more than are followed, each once (`toldApart`): most of them differ in their first pieces,
  * so they are held against each other, and no key of them is made.
@@ -5245,6 +5165,16 @@ const placeIn = (piece: Extract<Piece, { k: 'chars' }>, index: number): Pos | un
       ? piece.at
       : { line: piece.at.line, column: piece.columns[index] ?? piece.at.column };
 
+/** The place of each character of a piece, which is asked for with every text that holds the piece (`composed`). */
+function placesIn(piece: Extract<Piece, { k: 'chars' }>): readonly (Pos | undefined)[] {
+  const known = PLACES_IN.get(piece);
+  if (known !== undefined) return known;
+  const made = Array.from({ length: piece.text.length }, (_, index) => placeIn(piece, index));
+  PLACES_IN.set(piece, made);
+  return made;
+}
+const PLACES_IN = new WeakMap<Piece, readonly (Pos | undefined)[]>();
+
 /** The characters from `start` to `end` of a piece of characters, with their places. */
 function slice(piece: Extract<Piece, { k: 'chars' }>, start: number, end = piece.text.length): Piece[] {
   if (end <= start) return [];
@@ -5773,12 +5703,21 @@ export interface Composed {
 export const isLeftOut = ({ off }: Composed, start: number, length: number): boolean =>
   off.some((one) => start < one.end && start + length > one.start);
 
-/** The word that ends `before`, in lower case, or its last character that is no part of a word. */
+/**
+ * The word that ends `before`, in lower case, or its last character that is no part of a word. It is asked for at each
+ * part that is not known of a text of thousands of characters, so only the end of the text is read.
+ */
 function lastWord(before: string): string {
   const trimmed = before.trimEnd();
-  const word = /[A-Za-z_][A-Za-z0-9_]*$/.exec(trimmed)?.[0];
-  return (word ?? trimmed.slice(-1)).toLowerCase();
+  let start = trimmed.length;
+  while (start > 0 && isWordCode(trimmed.charCodeAt(start - 1))) start -= 1;
+  const word = trimmed.slice(start).replace(/^[0-9]+/, '');
+  return (word === '' ? trimmed.slice(-1) : word).toLowerCase();
 }
+
+/** Whether a character is a letter of `A` to `Z`, a digit or `_`. */
+const isWordCode = (code: number): boolean =>
+  (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || (code >= 48 && code <= 57) || code === 95;
 
 /** The word that starts `after`, in lower case, or its first character that is no part of a word. */
 function firstWord(after: string): string {
@@ -6027,9 +5966,16 @@ export function composed(text: Text): Composed {
   const write = (piece: Piece, index: number): void => {
     if (piece.k === 'chars' && !isNone(piece)) {
       for (const mark of piece.marks ?? []) marks.set(source.length + mark.index, mark);
+      const of = placesIn(piece);
+      // Most pieces are a name or a comma, which open and end nothing.
+      if (!braced && !/['{]/.test(piece.text)) {
+        for (const place of of) places.push(place);
+        source += piece.text.replace(/\s/g, ' ');
+        return;
+      }
       for (let at = 0; at < piece.text.length; at += 1) {
         const char = piece.text.charAt(at);
-        places.push(placeIn(piece, at));
+        places.push(of[at]);
         if (braced) {
           const closes = char === '}' && !escaping;
           escaping = !escaping && char === '\\';

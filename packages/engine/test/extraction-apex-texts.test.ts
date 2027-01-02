@@ -27,7 +27,6 @@ import {
   listOf,
   literalText,
   looksOf,
-  ByText,
   loosened,
   madeAt,
   madeTogether,
@@ -1436,55 +1435,6 @@ describe('a text of Apex', () => {
     const hole = (of: 'text' | 'number'): Text => holeText({ line: 1, column: 1 }, of);
     expect(looksOf(hole('text'), [])).toBe(looksOf(hole('text'), []));
     expect(looksOf(hole('text'), [])).not.toBe(looksOf(hole('number'), []));
-  });
-
-  it('finds what was worked out of a text by the whole of it, with its conditions and its parts', () => {
-    const when = (value: string): Condition => ({ param: 0, is: true, values: [value], folded: true });
-    const chars = (text: string, more: Partial<Text[number]> = {}): Text =>
-      literalText({ line: 1, column: 1 }, text).map((piece) => ({ ...piece, ...more }) as Text[number]);
-    /** A text made anew, of which the parts are shared as `parts` says. */
-    const made = (...parts: readonly number[]): Text => {
-      const lists = [[when('a')], [when('a')], [when('b')]];
-      return [
-        ...chars('SELECT Id'),
-        ...parts.flatMap((part) => {
-          const only = lists[part];
-          return chars(', Red__c', only === undefined ? {} : { only });
-        }),
-      ];
-    };
-    const known = new ByText<number>(3);
-    known.set(made(0, 1, 0), 1);
-    expect(known.get(made(0, 1, 0))).toBe(1);
-    expect(known.get(made(1, 0, 1))).toBe(1);
-    // As many pieces of the same characters, whose parts are shared in another way, hold other conditions or none.
-    for (const parts of [
-      [0, 1, 1],
-      [0, 0, 0],
-      [0, 0, 1],
-      [0, 2, 0],
-      [0, 1, 9],
-    ])
-      expect(known.get(made(...parts))).toBe(undefined);
-    const last = (more: Partial<Text[number]>): Text => [...made(0, 1), ...chars(', Red__c', more)];
-    for (const more of [{ under: [when('a')] }, { apart: [when('a')] }, { round: true }, { off: true }] as const) {
-      expect(known.get(last(more)), JSON.stringify(more)).toBe(undefined);
-      const other = new ByText<number>(1);
-      other.set(last(more), 2);
-      expect(other.get(last(more)), JSON.stringify(more)).toBe(2);
-      expect(other.get(last({})), JSON.stringify(more)).toBe(undefined);
-    }
-    // No more than asked for are kept.
-    known.set(made(0), 2);
-    known.set(made(0, 0), 3);
-    expect(known.get(made(0, 1, 0))).toBe(1);
-    known.set(made(0, 1), 4);
-    expect([made(0, 1, 0), made(0), made(0, 0), made(0, 1)].map((text) => known.get(text))).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      4,
-    ]);
   });
 
   it('finds the parts that are made wherever another is', () => {
