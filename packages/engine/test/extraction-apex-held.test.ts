@@ -1277,6 +1277,7 @@ describe('a variable of a class that other code can fill', () => {
     for (const [method, more] of [
       ['static Object of(String body) { return JSON.deserialize(body, Deeper.class); }', true],
       ["static Object of(String body) { return JSON.deserialize(body, Type.forName('Sorter')); }", true],
+      ['static Object of(String body) { return JSON.deserialize(body, Type.forName(Sorter.class.getName())); }', true],
       ["static Object of(String body) { return JSON.deserialize(body, Type.forName('Deeper')); }", true],
       // Salesforce makes the parameters of these of a request.
       ['@RemoteAction global static void take(Sorter one) { }', true],

@@ -169,6 +169,7 @@ import {
   variableAlone,
   withHeld,
   withParams,
+  withAField,
   withValues,
   ofEveryRound,
   offInside,
@@ -179,6 +180,7 @@ import {
   ownIn,
   paramList,
   pairOf,
+  piecesByWord,
   piecesWith,
   withoutNobody,
   pairsOf,
@@ -1933,6 +1935,26 @@ function namesHandedOn(bodies: readonly (Stmt | Expr | undefined)[]): ReadonlySe
   return names;
 }
 
+/** The methods of a text that make another name of the one it holds. */
+const MAKES_ANOTHER: ReadonlySet<string> = new Set([
+  ...[
+    'abbreviate',
+    'left',
+    'mid',
+    'remove',
+    'removeend',
+    'removeendignorecase',
+    'removestart',
+    'removestartignorecase',
+  ],
+  ...['repeat', 'replace', 'replaceall', 'replacefirst', 'reverse', 'right', 'split', 'substring', 'substringafter'],
+  ...['substringafterlast', 'substringbefore', 'substringbeforelast', 'substringbetween'],
+]);
+
+/** What `+` puts together, one after the other. */
+const summandsOf = (expr: Expr): readonly Expr[] =>
+  expr.kind === 'binary' && expr.op.trim() === '+' ? [...summandsOf(expr.left), ...summandsOf(expr.right)] : [expr];
+
 /** Whether the code of an accessor of a property gives something back, as that of a getter does. */
 function givesBack(accessor: Stmt): boolean {
   let gives = false;
@@ -2886,6 +2908,8 @@ interface Local {
   readonly given?: Texts;
   /** Never assigned again and declared with a parameter that the method never assigns: the place of the parameter. */
   readonly handed?: number;
+  /** Never assigned again and declared with a variable of the class: the number of that (`Resolver.heldNumber`). */
+  readonly number?: number;
   /** It is a variable of a class whose text the member gives (`Resolver.withOwnTexts`, decision record 0259). */
   readonly ofClass?: HeldVar;
   /**
@@ -5851,13 +5875,15 @@ class Resolver implements ApexResolver {
     declared: Type,
     texts: Texts | undefined,
     folded: string,
-  ): Pick<Local, 'literal' | 'like' | 'handed' | 'ofField' | 'ofObject' | 'cut' | 'says'> {
+  ): Pick<Local, 'literal' | 'like' | 'handed' | 'ofField' | 'ofObject' | 'cut' | 'says' | 'number'> {
     const cut = this.cutHere(start, folded);
     if (cut !== undefined) return { cut };
     if (this.literal(start)) return { literal: true };
     const isText = declared.k === 'prim' && declared.name === 'string';
     const like = isText ? this.likeOf(start) : undefined;
     if (like !== undefined) return { like };
+    const number = isText ? this.heldNumber(start) : undefined;
+    if (number !== undefined) return { number };
     if (this.namesObject(start, texts)) return { ofObject: true };
     if (this.isFieldOfRecord(start)) return { ofField: true };
     const type = declared.k === 'prim' && (declared.name === 'string' || declared.name === 'boolean');
@@ -7801,15 +7827,8 @@ class Resolver implements ApexResolver {
     values: readonly string[],
     folds: boolean,
   ): Holding | undefined {
-    const held = this.heldNumber(expr);
-    const texts = held === undefined || value?.texts !== undefined ? value?.texts : this.textsAgain(expr);
-    // While what the variables of the class hold is gathered, the texts of this one are not known yet.
-    if (
-      held !== undefined &&
-      texts?.length === 1 &&
-      texts[0]?.every((one) => one.k === 'hole' && one.variable !== undefined)
-    )
-      return { yes: [holdsOneOf(held, values)], no: [holdsNoneOf(held, values, folds)] };
+    const held = this.openNumber(expr, value);
+    if (held !== undefined) return { yes: [holdsOneOf(held, values)], no: [holdsNoneOf(held, values, folds)] };
     const isAny = values.every(isPlain);
     const asked = new Set(folds ? values.map((one) => one.toLowerCase()) : values);
     const loose = new Set(values.map(loosely));
@@ -7853,11 +7872,23 @@ class Resolver implements ApexResolver {
     return { yes: [...said.yes, ...tied(true)], no: [...said.no, ...tied(false)] };
   }
 
+  /**
+   * The number of the variable of the class that an expression reads (`heldNumber`), while its texts are not known yet:
+   * what the variables of the class hold is still gathered, or the member is worked out for its uses.
+   */
+  private openNumber(expr: Expr, value?: Value): number | undefined {
+    const held = this.heldNumber(expr);
+    const texts = held === undefined || value?.texts !== undefined ? value?.texts : this.textsAgain(expr);
+    const isOpen = texts?.length === 1 && texts[0]?.every((one) => one.k === 'hole' && one.variable !== undefined);
+    return isOpen === true ? held : undefined;
+  }
+
   /** The number of the variable of a class that a name reads, whose texts are each under the condition that it holds it. */
   private heldNumber(expr: Expr): number | undefined {
     const own = expr.kind === 'name' ? this.lookup(foldName(expr.name.text)) : undefined;
     const member =
       own === undefined ? this.varNamed(expr, this.context.cls, (one) => this.lookup(one) !== undefined) : undefined;
+    if (own?.number !== undefined) return own.number;
     const held = own?.ofClass ?? (member === undefined ? undefined : this.heldVar(member));
     if (held?.text !== true || held.objects === true || !this.isKeptAsMade(held)) return undefined;
     return this.numberHeld(held, undefined);
@@ -7994,10 +8025,12 @@ class Resolver implements ApexResolver {
     if (asked === undefined) return undefined;
     const { on, words, is } = asked;
     const param = (on.kind === 'name' ? this.paramOf(on, 'string') : undefined) ?? this.objectNamedBy(on);
-    const condition = { param: param ?? 0, values: words, folded: false, ofText: true } as const;
+    const number = param === undefined ? this.openNumber(on) : undefined;
+    const condition = { param: param ?? number ?? 0, values: words, folded: false, ofText: true } as const;
+    const isOf = number === undefined ? condition : ({ ...condition, record: true } as const);
     const said =
-      param !== undefined
-        ? { yes: [{ ...condition, is: true }], no: [{ ...condition, is: false }] }
+      (param ?? number) !== undefined
+        ? { yes: [{ ...isOf, is: true }], no: [{ ...isOf, is: false }] }
         : (this.saidOfName(on, (text) => isSo(text, words)) ??
           (on.kind === 'name' || on.kind === 'dot'
             ? this.saidByTest(on, undefined, (text) => (text === NO_TEXT ? undefined : isSo(text, words)))
@@ -12599,8 +12632,9 @@ class Resolver implements ApexResolver {
       }
       const { values, all } = 'param' in to ? this.valuesOfParam(to.param) : { values: to.values, all: true };
       const shapes = 'values' in to && to.shapes !== undefined ? { shapes: to.shapes } : {};
-      // A record that holds one of several values meets `!=` with another of them, and `NOT IN` with none.
-      if (all && (holds || by === 'in' || new Set(values).size === 1)) {
+      // A record that holds one of several values meets `!=` with another of them, and `NOT IN` with none. Of a list of
+      // one text that the calls give, each call gives another list.
+      if (all && (holds || (by === 'in' && !('param' in to)) || new Set(values).size === 1)) {
         conditions.push({ field: { text: field }, holds, values, ofBoolean, ...shapes });
       }
     }
@@ -13313,7 +13347,8 @@ class Resolver implements ApexResolver {
   private readQuery(all: Texts, kind: 'soql' | 'sosl', binds: boolean, sink: Name): Type | undefined {
     const every = withoutNobody(all).flatMap((text) => this.parsedTexts(text, kind));
     const some = every.filter(({ put }) => !OF_NO_FIELD.test(put.source));
-    const parsed = this.ofFittingEntries(some.some((one) => one.read !== undefined) ? some : every);
+    const areRead = some.some((one) => one.read !== undefined);
+    const parsed = this.ofFittingEntries(areRead ? some : every.map((one) => this.withAField(one)));
     const texts = inOneMode(this.heldTogether(parsed, sink));
     // The parts that are not known of the texts that are read as a query.
     const read = texts.some((one) => one.read !== undefined) ? new Set<string>() : undefined;
@@ -13375,10 +13410,12 @@ class Resolver implements ApexResolver {
               ? []
               : [{ object, fields: read.fields }];
       const pairs = reads.flatMap(({ object: from, fields }) => {
-        const of = fields.length === 0 ? [] : piecesWith(text, from.text);
+        if (fields.length === 0) return [];
+        const piecesOf = piecesByWord(text);
+        const of = piecesOf(from.text);
         return fields.flatMap(([name]) => {
           if (name === undefined || of.length === 0 || isFilled(put, name)) return [];
-          const pair = [of, piecesWith(text, name.text)] as const;
+          const pair = [of, piecesOf(name.text)] as const;
           const isApart = isCrossed(pair, given) || (given && isOfSomeRecord(pair));
           return [{ object: from.text, name, pair, isApart }];
         });
@@ -14439,10 +14476,13 @@ class Resolver implements ApexResolver {
         if (stmt.kind === 'return' && stmt.expr !== undefined && !this.isItself(stmt.expr, member)) isPlain = false;
       });
     }
-    return isPlain ? property : undefined;
+    return isPlain && !this.changesItself(member) ? property : undefined;
   }
 
-  /** Whether a getter gives back something that it makes of what its property holds, as `return name + 'x';` does. */
+  /**
+   * Whether a getter makes something else of what its property holds, which it gives back, as `return name + 'x';` does,
+   * or gives the property, as `name += 'x';` does.
+   */
   private changesItself(member: VarInfo): boolean {
     const changes = (expr: Expr): boolean => {
       if (expr.kind === 'ternary') return changes(expr.then) || changes(expr.else);
@@ -14458,6 +14498,47 @@ class Resolver implements ApexResolver {
     for (const accessor of member.property?.accessors ?? []) {
       eachStmt(accessor, (stmt) => {
         if (stmt.kind === 'return' && stmt.expr !== undefined && changes(stmt.expr)) does = true;
+      });
+      eachExpr(accessor, (expr) => {
+        if (expr.kind !== 'assign' || !this.isItself(expr.left, member)) return;
+        if (expr.op !== '=' || changes(expr.right)) does = true;
+      });
+    }
+    return does;
+  }
+
+  /**
+   * Whether the getter of a property makes another name of the one that the property holds (`changesItself`): with a
+   * method that gives a part of it, or with something beside it that is no text or that a name can go on with.
+   */
+  private makesAnother(member: VarInfo): boolean {
+    const isOfIt = (expr: Expr | undefined): boolean => {
+      let is = false;
+      eachExpr(expr, (one) => {
+        is ||= this.isItself(one, member);
+      });
+      return is;
+    };
+    const goesOn = (beside: Expr | undefined, by: RegExp): boolean =>
+      beside !== undefined && (beside.kind !== 'string' || by.test(known(literalText(beside.at, beside.raw)) ?? ''));
+    let does = false;
+    const visit = (made: Expr): void => {
+      eachExpr(made, (expr) => {
+        if (expr.kind === 'call' && expr.target !== undefined && MAKES_ANOTHER.has(foldName(expr.name.text)))
+          does ||= isOfIt(expr.target);
+        const all = summandsOf(expr);
+        for (const [index, one] of all.length > 1 ? all.entries() : [])
+          if (isOfIt(one)) does ||= goesOn(all[index - 1], /(?:^|[\w.])$/) || goesOn(all[index + 1], /^(?:[\w.]|$)/);
+      });
+    };
+    for (const accessor of member.property?.accessors ?? []) {
+      eachStmt(accessor, (stmt) => {
+        if (stmt.kind === 'return' && stmt.expr !== undefined) visit(stmt.expr);
+      });
+      eachExpr(accessor, (expr) => {
+        if (expr.kind !== 'assign' || !this.isItself(expr.left, member)) return;
+        visit(expr.right);
+        if (expr.op === '+=') does ||= goesOn(summandsOf(expr.right)[0], /^(?:[\w.]|$)/);
       });
     }
     return does;
@@ -14575,6 +14656,10 @@ class Resolver implements ApexResolver {
             if (expr.kind === 'class') take(expr.type, holder);
             const written = expr.kind === 'call' ? forName(expr) : undefined;
             if (written !== undefined) named(written.name.split('.'), holder);
+            // `Type.forName(Pricing.class.getName())` gives the type again.
+            const isType = expr.kind === 'call' && foldName(expr.name.text) === 'forname';
+            for (const arg of isType ? expr.args : [])
+              if (arg.kind === 'call' && arg.target?.kind === 'class') take(arg.target.type, holder);
           });
         }
       }
@@ -15268,13 +15353,13 @@ class Resolver implements ApexResolver {
 
   /**
    * Whether a variable or a property of a class holds a text that is followed (decision record 0259): one of the type
-   * `String` that is no constant with a value (`valueOf`), and no property with code that sets it, or that gives back
-   * another text than the one it holds.
+   * `String` that is no constant with a value (`valueOf`), and no property with code that sets it or whose getter makes
+   * another name of it.
    */
   private isTextOfClass(member: VarInfo): boolean {
     const type = foldName(member.type.name);
     if (member.constant && member.init !== undefined) return false;
-    if (member.property?.accessors.some((one) => !givesBack(one)) === true || this.changesItself(member)) return false;
+    if (member.property?.accessors.some((one) => !givesBack(one)) === true || this.makesAnother(member)) return false;
     return member.type.array === 0 && ['string', 'system.string', 'boolean', 'system.boolean'].includes(type);
   }
 
@@ -17025,8 +17110,17 @@ class Resolver implements ApexResolver {
       );
       if (ofGetter !== undefined && all.has(ofGetter.id)) {
         const gives = ofGetter.objects === true ? worked.objects : worked.gives;
-        const list = gives === null ? NOT_KNOWN : asLists(gives);
-        all.get(ofGetter.id)?.puts.push({ variable: ofGetter.id, key: undefined, list });
+        // What it makes of the text that the property holds is not known. Each object has the getter.
+        const isOwn = (piece: Text[number]): boolean => piece.k === 'hole' && piece.variable === ofGetter.id;
+        const made = gives?.map((text) =>
+          text.length > 1 && text.some(isOwn)
+            ? text.flatMap((piece) => (isOwn(piece) ? NOT_KNOWN.flat() : [piece]))
+            : text,
+        );
+        const { member, id } = ofGetter;
+        const ofEach = Resolver.isStatic(member) ? [] : [givenByClass(member.owner.key, id)];
+        const list = made === undefined ? NOT_KNOWN : asLists(under(made, ofEach));
+        all.get(id)?.puts.push({ variable: id, key: undefined, list });
       }
       for (const put of puts) {
         if (put.own === true && isCovered) continue;
@@ -17438,25 +17532,35 @@ class Resolver implements ApexResolver {
   private parsedText(text: Text, kind: 'soql' | 'sosl'): ParsedText {
     const put = composed(text);
     const whole = text.every((piece) => piece.k === 'hole' || piece.none === true);
-    const { reader } = this;
-    if (whole || reader === undefined) return { text, put, whole, read: undefined };
-    const parse = ({ source }: Composed): Query | Search | undefined => {
-      if (isWithoutItsPart(source)) return undefined;
-      // Of a text that stands for others, each call of the method reads the same ones again.
-      const key = `${kind} ${source}`;
-      if (this.parsed.has(key)) return this.parsed.get(key);
-      const read = (one: string): Query | Search | undefined =>
-        kind === 'soql' ? reader.parseQuery(one) : reader.parseSearch(one);
-      const plain = withPlainAliases(source);
-      const made = read(source) ?? (plain === source ? undefined : read(plain));
-      if (this.parsed.size >= MOST_PARSED) this.parsed.clear();
-      this.parsed.set(key, made);
-      return made;
-    };
-    const read = parse(put);
+    if (whole) return { text, put, whole, read: undefined };
+    const read = this.parsedAs(put, kind);
     const again = read === undefined ? withValues(put) : put;
-    const readAgain = again === put ? undefined : parse(again);
+    const readAgain = again === put ? undefined : this.parsedAs(again, kind);
     return readAgain === undefined ? { text, put, whole, read } : { text, put: again, whole, read: readAgain };
+  }
+
+  /** What the reader of a query or a search makes of a text that was put together. */
+  private parsedAs({ source }: Composed, kind: 'soql' | 'sosl'): Query | Search | undefined {
+    const { reader } = this;
+    if (reader === undefined || isWithoutItsPart(source)) return undefined;
+    // Of a text that stands for others, each call of the method reads the same ones again.
+    const key = `${kind} ${source}`;
+    if (this.parsed.has(key)) return this.parsed.get(key);
+    const read = (one: string): Query | Search | undefined =>
+      kind === 'soql' ? reader.parseQuery(one) : reader.parseSearch(one);
+    const plain = withPlainAliases(source);
+    const made = read(source) ?? (plain === source ? undefined : read(plain));
+    if (this.parsed.size >= MOST_PARSED) this.parsed.clear();
+    this.parsed.set(key, made);
+    return made;
+  }
+
+  /** A text of a query that selects nothing, where it can be read with a field that is not known (`withAField`). */
+  private withAField(one: ParsedText): ParsedText {
+    const values = one.whole ? one.put : withValues(one.put);
+    const put = withAField(values);
+    const read = put.source === values.source ? undefined : this.parsedAs(put, 'soql');
+    return read === undefined ? one : { ...one, put, read };
   }
 
   /**

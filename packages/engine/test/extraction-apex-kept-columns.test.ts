@@ -97,6 +97,55 @@ describe('the records that a query asks for with a list of one text', () => {
   });
 });
 
+describe('the records that a query asks for with none of a list of one text', () => {
+  it('are those of any other text', () => {
+    const begin = (names: string): string =>
+      'static void begin(String name) { for (Tint_Rule__mdt rule : [SELECT Of__c, Aim__c FROM Tint_Rule__mdt ' +
+      `WHERE Of__c NOT IN :new List<String>{ ${names} }]) ` +
+      "{ Database.query('SELECT ' + rule.Aim__c + ' FROM ' + rule.Of__c); } }";
+    const others = (uses: readonly string[], names = 'name'): Record<string, string[]> =>
+      named([begin(names), ...uses]);
+    const [go, other] = ["static void go() { begin('Swatch__c'); }", "static void other() { begin('Tile__c'); }"];
+    expect(others([go])).toEqual({ begin: BOTH.other });
+    // Together the two calls ask for the records of both.
+    expect(others([go, other])).toEqual({ begin: [...BOTH.go, ...BOTH.other] });
+    // A list of two texts leaves the records of both out.
+    expect(others([go], "'Tile__c', 'Stray__c'")).toEqual({ begin: BOTH.go });
+  });
+});
+
+describe('a query whose select list holds nothing', () => {
+  const none = (use: string): string =>
+    `static void other() { ${use.replaceAll('ONLY', "' FROM Tile__c WHERE Crest__c = null'")} }`;
+  const more = (columns: string): readonly string[] => [
+    rims(),
+    fills()[0] ?? '',
+    "static void begin(String name, String tail) { Database.query('SELECT ' + " + columns + " + ' ' + tail); }",
+  ];
+  const columns = "columnsIn(rims(name, 'Aim__c'))";
+
+  it.each([
+    ['in a helper that the call gives the rest of the query', more(columns), "begin('Stray__c', ONLY);"],
+    ['in place', more(columns), "Database.query('SELECT ' + columnsIn(rims('Stray__c', 'Aim__c')) + ONLY);"],
+  ])('names the rest of it, and a field that is not known, %s', (_, helpers, use) => {
+    const go = "static void go() { begin('Swatch__c', ' FROM Swatch__c'); }";
+    expect(named([...helpers, go, none(use)])).toEqual({
+      go: ['swatch', 'swatch.red'],
+      other: ['tile', 'tile.?', 'tile.crest'],
+    });
+  });
+
+  it('adds nothing beside a text that is read, and is none where a text in the query looks like one', () => {
+    const chosen =
+      "static void go(Boolean wide) { List<String> brims = new List<String>(); if (wide) { brims.add('Red__c'); } " +
+      "Database.query('SELECT ' + String.join(brims, ', ') + ' FROM Swatch__c'); }";
+    expect(named([chosen])).toEqual({ go: ['swatch', 'swatch.red'] });
+    const quoted =
+      "static void go() { Database.query('SELECT Id FROM Swatch__c WHERE Red__c = \\'select from\\' AND'); }";
+    expect(named([quoted])).toEqual({ go: ['! ?', 'swatch.?'] });
+  });
+});
+
 describe('the columns that a helper makes of the keys of a map it is handed', () => {
   const sorter = (body: string, columns?: string): readonly string[] => [rims(), ...fills(body, columns), SWATCH, TILE];
 

@@ -98,6 +98,20 @@ describe('a variable of a class that keeps the answer of a condition', () => {
     expect(named(uses('', ''), [...keeps, 'String rim;', own, body])).toEqual({ go: SWATCH, other: TILE });
   });
 
+  it.each([
+    ['a local variable that holds the text', "String tone = chosen; Boolean wide = tone == 'Swatch__c';"],
+    ['what it holds', "Boolean wide = chosen.contains('wat');"],
+    ['how it starts', "Boolean wide = chosen.startsWith('Sw');"],
+    ['how it ends, the other way', "Boolean wide = !chosen.endsWith('le__c');"],
+  ])('chooses the way of each object, where the condition asks %s', (_, asks) => {
+    const body = `public void run() { ${asks} Database.query('SELECT ' + (wide ? 'Red__c' : 'Brim__c') + ' FROM ' + chosen); }`;
+    const hue = ['String chosen;', 'public Hue(String name) { chosen = name; }', body];
+    expect(named(uses('', ''), hue)).toEqual({ go: SWATCH, other: TILE });
+    // A use that gives a name which nothing here knows can take either way.
+    const unsure = 'static void go(String name) { new Hue(name).run(); }';
+    expect(named([unsure, ...uses('', '').slice(1)], hue)).toMatchObject({ other: TILE });
+  });
+
   it('goes with the object where only the flag is given', () => {
     const body = "public void run() { Database.query('SELECT ' + (wide ? 'Red__c' : 'Blue__c') + ' FROM Swatch__c'); }";
     const sorter = ['static void go() { new Hue(true).run(); }', 'static void other() { new Hue(false).run(); }'];
@@ -152,13 +166,33 @@ describe('a property that only keeps a value', () => {
     });
   });
 
-  it('is not followed where its getter makes something else of it', () => {
-    const hue = [
-      'public String rim { get { return rim.reverse(); } set; }',
-      'public Hue(String name) { rim = name; }',
-      `public void run() { ${read} }`,
-    ];
-    expect(named(uses, hue)).toEqual({ run: ['swatch', 'swatch.?'] });
+  /** What a use and the member that reads the property name, of one with a getter of its own. */
+  const ofGetter = (getter: string): Record<string, string[]> => {
+    const own = [`public String rim { get { ${getter} } set; }`, `public void run() { ${read} }`];
+    return named(["static void go() { Hue hue = new Hue(); hue.rim = 'Red__c'; hue.run(); }"], own);
+  };
+
+  it.each([
+    ['rim += ", Blue__c"; return rim;', ['swatch', 'swatch.?', 'swatch.blue']],
+    ['return "Blue__c, " + rim;', ['swatch', 'swatch.?', 'swatch.blue']],
+    [
+      'return rim == null ? "Crest__c" : "Blue__c, " + rim.trim();',
+      ['swatch', 'swatch.?', 'swatch.blue', 'swatch.crest'],
+    ],
+    ['return String.escapeSingleQuotes(rim);', ['swatch']],
+    ['if (rim.left(3) == "x") { return "Blue__c"; } return rim;', ['swatch', 'swatch.blue']],
+  ])('holds the names of the uses and those its getter puts beside them: `%s`', (getter, run) => {
+    expect(ofGetter(getter.replaceAll('"', "'"))).toEqual({ go: ['swatch.red'], run });
+  });
+
+  it.each([
+    ['return rim.reverse();'],
+    ['return rim + "__x";'],
+    ['return "Tile__r." + rim;'],
+    ['return UserInfo.getName() + rim;'],
+    ['rim += "__x"; return rim;'],
+  ])('is not followed where its getter makes another name of it: `%s`', (getter) => {
+    expect(ofGetter(getter.replaceAll('"', "'"))).toEqual({ run: ['swatch', 'swatch.?'] });
   });
 
   it('can hold another value where a page gives it one', () => {

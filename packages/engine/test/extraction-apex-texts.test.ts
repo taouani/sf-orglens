@@ -39,11 +39,14 @@ import {
   OWN,
   ownIn,
   paramList,
+  piecesByWord,
+  piecesWith,
   plus,
   placed as placedAt,
   separated,
   under,
   usedAt,
+  withAField,
   wordText,
   type Change,
   type Condition,
@@ -1350,5 +1353,58 @@ describe('a text of Apex', () => {
     // The quote after the backslash does not end the literal, so the part is in it.
     expect(composed(quote).source).toBe("SELECT Id FROM A WHERE B = 'it\\'s x'");
     expect(composed(quote).filled[0]?.quoted).toBe(true);
+  });
+
+  it('reads a query that selects nothing with a field that is not known, and moves what stands behind it', () => {
+    const rest: Text = [
+      ...literalText({ line: 2, column: 1 }, ' FROM A WHERE '),
+      ...holeText({ line: 3, column: 1 }, 'text').map((piece) => ({ ...piece, off: true as const })),
+      ...literalText({ line: 4, column: 1 }, " AND B = 'select from' "),
+      ...literalText({ line: 5, column: 1 }, 'LIMIT 1').map((piece) => ({
+        ...piece,
+        marks: [{ index: 0, at: { line: 5, column: 1 }, file: 'a' }],
+      })),
+    ];
+    const before = composed([...literalText({ line: 1, column: 1 }, 'SELECT '), ...rest]);
+    const put = withAField(before);
+    expect(put.source).toBe("SELECT  zzOrgLensHole1 FROM A WHERE zzOrgLensHole0 != null AND B = 'select from' LIMIT 1");
+    expect(put.filled.map(({ start, end }) => put.source.slice(start, end))).toEqual([
+      'zzOrgLensHole0 != null',
+      'zzOrgLensHole1',
+    ]);
+    // The field stands where the code writes what is before it, and everything else where it stood.
+    const placeOf = (word: string): unknown => put.places[put.source.indexOf(word)];
+    expect(put.places).toHaveLength(put.source.length);
+    expect(put.filled[1]?.at).toEqual(placeOf(' zz'));
+    expect(placeOf('LIMIT')).toEqual({ line: 5, column: 2 });
+    expect([...put.marks.keys()]).toEqual([put.source.indexOf('LIMIT')]);
+    expect(put.off.map(({ start, end }) => put.source.slice(start, end))).toEqual(['zzOrgLensHole0 != null']);
+    expect(withAField(put)).toEqual(put);
+  });
+
+  it('finds the pieces that hold a name as a whole, in any case, one name at a time or by an index of the words', () => {
+    const chars = (line: number, text: string): Text => literalText({ line, column: 1 }, text);
+    const text: Text = [
+      ...chars(1, 'SELECT Red__c, '),
+      ...chars(2, 'Blue__c,red__c'),
+      ...holeText({ line: 3, column: 1 }, 'text'),
+      ...chars(4, 'Hem__r.Red__c, xRed__c'),
+      ...chars(5, 'Hem__r.Name Red__cx'),
+      ...chars(6, 'Red__c.Hem__r'),
+    ];
+    const piecesOf = piecesByWord(text);
+    const linesOf = (pieces: Text): unknown[] => pieces.map((piece) => piece.at?.line);
+    const expected = {
+      RED__C: [1, 2, 4, 6],
+      blue__c: [2],
+      'hem__r.red__c': [4],
+      'Hem__r.Name': [5],
+    };
+    for (const [name, lines] of Object.entries(expected)) {
+      expect(linesOf(piecesWith(text, name)), name).toEqual(lines);
+      expect(piecesOf(name), name).toEqual(piecesWith(text, name));
+    }
+    for (const name of ['Red', 'Hem__c', 'Hem__r.', '.Red__c', '__c', ''])
+      expect(piecesOf(name), name).toEqual(piecesWith(text, name));
   });
 });

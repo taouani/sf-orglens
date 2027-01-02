@@ -1510,11 +1510,39 @@ export function withoutNobody(all: readonly Text[]): readonly Text[] {
   return left.length === 0 ? texts : left;
 }
 
-/** Whether a word stands in the characters of a text, and the pieces that hold it. */
+/** The pieces of a text whose characters hold a word, in any case of the letters. */
 export function piecesWith(text: Text, word: string): Text {
-  const asWord = new RegExp(`(?<![A-Za-z0-9_])${word}(?![A-Za-z0-9_])`, 'i');
-  return text.filter((piece) => piece.k === 'chars' && asWord.test(piece.text));
+  const folded = word.toLowerCase();
+  const holds = (all: string): boolean => {
+    if (folded === '' || all.length < folded.length) return false;
+    const chars = lower(all);
+    for (let at = chars.indexOf(folded); at >= 0; at = chars.indexOf(folded, at + 1))
+      if (!isOfWord(chars[at - 1]) && !isOfWord(chars[at + folded.length])) return true;
+    return false;
+  };
+  return text.filter((piece) => piece.k === 'chars' && holds(piece.text));
 }
+
+/** The pieces of a text by the words of their characters (`piecesWith`), for a text of which many words are asked. */
+export function piecesByWord(text: Text): (word: string) => Text {
+  const byWord = new Map<string, Piece[]>();
+  for (const piece of text) {
+    if (piece.k !== 'chars') continue;
+    for (const word of new Set(lower(piece.text).match(/\w+/g))) {
+      const known = byWord.get(word);
+      if (known === undefined) byWord.set(word, [piece]);
+      else known.push(piece);
+    }
+  }
+  return (word) => {
+    const [first] = /^\w+/.exec(word) ?? [];
+    const some = first === undefined ? text : (byWord.get(lower(first)) ?? []);
+    return first === word ? some : piecesWith(some, word);
+  };
+}
+
+/** Whether a character is one of a name. */
+const isOfWord = (char: string | undefined): boolean => char !== undefined && /\w/.test(char);
 
 /** A text without the places of its characters and without the conditions it is made under, as a list keeps an item. */
 export const freed = (text: Text): Text => bare(loosened([text], true)[0] ?? []);
@@ -1578,6 +1606,13 @@ function valuesOfHeld(item: Text): readonly string[] {
 }
 
 const heldKey = (whole: string): string => textKey([{ k: 'chars', text: whole, at: undefined }]);
+
+/** The text of a value of such a condition (`heldKey`), and `undefined` for one that is not known. */
+function textOfKey(key: string): string | undefined {
+  const [before = '', after = ''] = heldKey('').split('""');
+  const text = key.startsWith(before) && key.endsWith(after) ? key.slice(before.length, -after.length) : '';
+  return /^"(?:[^"\\]|\\.)*"$/.test(text) ? String(JSON.parse(text)) : undefined;
+}
 
 /** The condition that a variable of a class, by its number, holds one of some texts, in any case of the letters. */
 export const holdsOneOf = (variable: number, values: readonly string[]): Condition => ({
@@ -1851,6 +1886,7 @@ function listOfObject(
   isHeld: (item: Text, givers: readonly Giver[]) => boolean,
   tied: (held: Text, givers: readonly Giver[]) => Text,
   untouched: boolean,
+  isOfNew: (item: Text) => boolean,
 ): Texts | undefined {
   const ways = waysHeld(list).map(({ before, items }) => {
     const all = items.map(({ item, free }) => ({ item, held: free, givers: ownGivers(item, ofList) }));
@@ -1864,12 +1900,17 @@ function listOfObject(
   });
   const own = ways.filter(({ mine }) => mine);
   if (own.length === 0 && !untouched) return undefined;
-  const kept =
-    own.length > 0
-      ? own.map(({ before, items }) => ({ before, items }))
-      : ways.map(({ before, every }) => ({ before, items: every }));
+  if (own.length === 0)
+    return distinct(ways.map(({ before, every }) => [...before, ...listOf(every.map(({ held }) => tied(held, [])))]));
+  // A text that the `new` gives each object it makes, which the object adds to its list: of the way of this one too.
+  const ofNew = ways
+    .filter(({ mine }) => !mine)
+    .flatMap(({ every }) => every.flatMap(({ item, held }) => (isOfNew(item) ? [tied(held, [])] : [])));
   return distinct(
-    kept.map(({ before, items }) => [...before, ...listOf(items.map(({ held, givers }) => tied(held, givers)))]),
+    own.map(({ before, items }) => [
+      ...before,
+      ...listOf([...items.map(({ held, givers }) => tied(held, givers)), ...ofNew]),
+    ]),
   );
 }
 
@@ -1953,7 +1994,11 @@ function heldByObject(
     const isHeld = (item: Text, givers: readonly Giver[]): boolean =>
       (givers.length === 0 || !givers.every(isOfOther)) && holds(item);
     const tied = (held: Text, givers: readonly Giver[]): Text => standing(held, givers).map(ofObject);
-    const exact = listOfObject(list, ofList, isHeld, tied, untouched && maker !== undefined);
+    const isOfNew = (item: Text): boolean =>
+      conditionsOf(item).some(
+        (one) => one.is && isPlace(one) && one.values.some((value) => isFrom(made, value.slice(ON.length))),
+      );
+    const exact = listOfObject(list, ofList, isHeld, tied, untouched && maker !== undefined, isOfNew);
     if (exact !== undefined) return exact;
   }
   // Only what the object holds is made its own: the list has an item for each object of the class.
@@ -3055,7 +3100,10 @@ const sameValues = ({ values }: Condition, { values: others }: Condition): boole
 
 /** Whether a condition can hold where a call gives its parameter a value. */
 function holdsFor(condition: Condition, value: string): boolean {
-  if (condition.ofText === true) return isSo(value, condition.values) !== !condition.is;
+  if (condition.ofText === true) {
+    const text = condition.record === true ? textOfKey(value) : value;
+    return text === undefined || isSo(text, condition.values) !== !condition.is;
+  }
   const same =
     condition.asked === true
       ? canEqual(value, condition.values)
@@ -3259,8 +3307,46 @@ function formsOf(listed: ReadonlyMap<string, Text>, formIn: Telling['formOf'], o
   return { texts, forms, most };
 }
 
+/** Whether two pieces are the same, whatever the conditions they are made under (`pieceKey`). */
+const isSamePiece = (one: Piece, other: Piece): boolean =>
+  one === other ||
+  (one.k === other.k &&
+    (one.k !== 'chars' || other.k !== 'chars' || one.text === other.text) &&
+    one.at?.line === other.at?.line &&
+    one.at?.column === other.at?.column &&
+    pieceKey(one) === pieceKey(other));
+
+/** Whether two texts are the same, whatever the conditions they are made under (`textKey`). */
+function isSameText(one: Text, other: Text): boolean {
+  if (one === other) return true;
+  if (one.length !== other.length) return false;
+  return one.every((piece, index) => {
+    const beside = other[index];
+    return beside !== undefined && isSamePiece(piece, beside);
+  });
+}
+
+/**
+ * The texts of a value of no more than are followed, each once (`toldApart`): most of them differ in their first pieces,
+ * so they are held against each other, and no key of them is made.
+ */
+function fewApart(texts: readonly Text[]): Texts {
+  const kept: Text[] = [];
+  for (const text of texts) {
+    const at = kept.findIndex((other) => isSameText(other, text));
+    const known = kept[at];
+    if (known === undefined) kept.push(text);
+    else if (known !== text) kept[at] = eitherWay(known, text);
+  }
+  return kept;
+}
+
 function toldApart(all: readonly Text[], cut = false): Texts {
   const texts = withoutNobody(all);
+  if (!cut && texts.length <= MOST_TEXTS) {
+    const few = fewApart(texts);
+    if (!longerThan(few, MOST_PIECES)) return few;
+  }
   const { keyOf: keyIn, formOf: formIn } = tellingOf(texts.length);
   const others = keyIn(OTHERS);
   const seen = new Map<string, Text>();
@@ -3449,6 +3535,43 @@ export function outsideBrackets(chars: string): string {
 }
 
 /**
+ * The characters of a text up to a place of it, without what stands in brackets (`outsideBrackets`) and in the literals
+ * of a query, as they are added one after another: a text of many names asks for them at each comma.
+ */
+class Outside {
+  /** What stands before the last literal that is not closed, and that literal. */
+  private left = '';
+  private literal = '';
+
+  add(chars: string): void {
+    // Most of what is added is a name or a comma.
+    if (this.literal === '' && !/['()]/.test(chars)) {
+      this.left += chars;
+      return;
+    }
+    const all = `${this.literal}${chars}`;
+    const closed = [...all.matchAll(QUOTED)].at(-1);
+    const open = all.indexOf("'", closed === undefined ? 0 : closed.index + closed[0].length);
+    const end = open < 0 ? all.length : open;
+    this.literal = all.slice(end);
+    let more = outsideBrackets(all.slice(0, end).replace(QUOTED, "''"));
+    // A bracket that closes here closes the last one that is open before.
+    for (let at = this.left.lastIndexOf('('); at >= 0 && more.includes(')'); at = this.left.lastIndexOf('(')) {
+      more = outsideBrackets(`${this.left.slice(at)}${more}`);
+      this.left = this.left.slice(0, at);
+    }
+    this.left += more;
+  }
+
+  get chars(): string {
+    return this.literal === '' ? this.left : outsideBrackets(`${this.left}${this.literal}`);
+  }
+}
+
+/** The words and characters right after which nothing joins two parts of a query. */
+const STARTS_A_PART = /(?:\b(?:select|where|and|or|by)|[(,])$/i;
+
+/**
  * A text with the right word between two parts of a query, where the code chooses it by what the text holds already, as
  * `query += query.contains('WHERE') ? ' AND ' : ' WHERE '` does. Which one the code chose is not known, and of all the
  * choices a query has one: no `AND` and no comma right after a word that starts a list or a condition, `WHERE` first, and
@@ -3457,26 +3580,25 @@ export function outsideBrackets(chars: string): string {
  */
 export function joinedRight(text: Text): Text {
   const made: Piece[] = [];
-  let before = '';
+  const before = new Outside();
+  /** What stands for the word of a piece, and `undefined` where it is right. */
+  const insteadOf = (word: Word['word']): string | undefined => {
+    const outside = before.chars;
+    // The longest of the words, and the character before it.
+    if (word !== 'where' && STARTS_A_PART.test(outside.trimEnd().slice(-7))) return '';
+    if (word === ',') return undefined;
+    const [, from] = /\bfrom\b([\s\S]*)$/i.exec(outside) ?? [];
+    const has = /\bwhere\b/i.test(from ?? '');
+    if (outside.includes('(') || from === undefined || has !== (word === 'where')) return undefined;
+    if (has) return ' AND ';
+    return from.includes(UNKNOWN) ? undefined : ' WHERE ';
+  };
   let isChanged = false;
   for (const piece of text) {
     const word = wordOf(piece);
     let one: readonly Piece[] = [piece];
     if (word !== undefined && piece.k === 'chars') {
-      const outside = outsideBrackets(before.replace(QUOTED, "''"));
-      const [, from] = /\bfrom\b([\s\S]*)$/i.exec(outside) ?? [];
-      const isOpen = outside.includes('(') || from === undefined;
-      const has = /\bwhere\b/i.test(from ?? '');
-      const instead =
-        word.word !== 'where' && /(?:\b(?:select|where|and|or|by)|[(,])\s*$/i.test(outside)
-          ? ''
-          : isOpen || word.word === ',' || has !== (word.word === 'where')
-            ? undefined
-            : has
-              ? ' AND '
-              : from.includes(UNKNOWN)
-                ? undefined
-                : ' WHERE ';
+      const instead = insteadOf(word.word);
       if (instead !== undefined) {
         isChanged = true;
         one = [
@@ -3485,7 +3607,7 @@ export function joinedRight(text: Text): Text {
         ];
       }
     }
-    for (const { k, ...rest } of one) before += k === 'chars' && 'text' in rest ? rest.text : UNKNOWN;
+    for (const { k, ...rest } of one) before.add(k === 'chars' && 'text' in rest ? rest.text : UNKNOWN);
     made.push(...one);
   }
   return isChanged ? made : text;
@@ -5723,6 +5845,44 @@ export function withValues(put: Composed): Composed {
     })
     .replace(WITHOUT_A_NAME, (all: string) => (all === ',' ? ' ' : all));
   return made === put.source ? put : { ...put, source: made, filled };
+}
+
+/** Where a select list stands that holds nothing. */
+const SELECTS_NOTHING = beside(String.raw`\b(select\s+)(?=from\b)`);
+
+/**
+ * A text of a query whose select list holds nothing, as the code puts it together of a list that only a record which the
+ * snapshot lacks would add a name to (decision record 0264): with a field that is not known there, so that the rest of
+ * the query is read.
+ */
+export function withAField({ source, places, filled, marks, off }: Composed): Composed {
+  const ends = [...source.matchAll(SELECTS_NOTHING)].flatMap((one) =>
+    one[1] === undefined ? [] : [one.index + one[1].length],
+  );
+  if (ends.length === 0) return { source, places, filled, marks, off };
+  const name = (nth: number): string => `zzOrgLensHole${String(filled.length + nth)} `;
+  const moved = (at: number): number => ends.reduce((to, end, nth) => (end <= at ? to + name(nth).length : to), at);
+  const pieces = ends.map((end, nth) => ({ from: ends[nth - 1] ?? 0, end, name: name(nth), at: places[end - 1] }));
+  const rest = ends.at(-1) ?? 0;
+  return {
+    source: `${pieces.map((one) => `${source.slice(one.from, one.end)}${one.name}`).join('')}${source.slice(rest)}`,
+    places: [
+      ...pieces.flatMap((one) => [...places.slice(one.from, one.end), ...Array.from(one.name, () => one.at)]),
+      ...places.slice(rest),
+    ],
+    filled: [
+      ...filled.map((one) => ({ ...one, start: moved(one.start), end: moved(one.start) + one.end - one.start })),
+      ...pieces.map(({ end, at, name: made }) => {
+        const start = moved(end) - made.length;
+        return {
+          ...{ start, end: start + made.length - 1, at },
+          ...{ quoted: false, named: true, others: false, given: false, none: false },
+        };
+      }),
+    ],
+    marks: new Map([...marks].map(([at, mark]) => [moved(at), mark])),
+    off: off.map(({ start, end }) => ({ start: moved(start), end: moved(end) })),
+  };
 }
 
 /**

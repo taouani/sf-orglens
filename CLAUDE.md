@@ -390,7 +390,8 @@ packages/cli   the `orglens` binary                            imports only `@sf
   custom field that the code names anywhere (`heldByName`, `fieldsWritten`), and a list of records has the object that
   it is declared with or that a call hands (`tokenOf`). What a helper writes of an item more than once into one text is
   the same item (`ITSELF`), or nothing at each place for an empty list (`EMPTY`), and the texts of such lists are of
-  one form however many items each holds (`formBy`, decision record 0264).
+  one form however many items each holds (`formBy`). A query that selects nothing, since the snapshot lacks the record
+  that would add a name, is read with a field that is not known (`withAField`, decision record 0264).
   A field of a record of a custom metadata type that holds a text by its
   file, or by the files of its records where no file of the snapshot defines it (decision record 0224), gives the texts
   the records of the snapshot hold, of the records the code names with `getInstance` or `getAll().get`, of those that

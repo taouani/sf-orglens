@@ -71,6 +71,20 @@ describe('an object that a static map keeps under a key', () => {
     expect(namedBy(USES, spool(of))).toEqual(expected);
   });
 
+  it.each([
+    ['keeps', 'if (!kept.containsKey(name)) { kept.put(name, new Spool(name, one)); } return kept.get(name);'],
+    ['gives back', 'return new Spool(name, one);'],
+  ])('adds to its list what the constructor gives a variable of it, where a method %s it', (_, body) => {
+    // The list is that of the use, and the variable that of each object that the one `new` makes (decision record 0264).
+    const of = `public static Spool of(String name) { ${body.replace('one', "'Hue__c'")} }`;
+    const own = spool(of, 'String rim;', 'public Spool(String name, String one) { chosen = name; rim = one; }');
+    const adds = own.map((line) => line.replace('void run() {', 'void run() { fields.add(rim);'));
+    expect(namedBy(USES, adds)).toEqual({
+      go: ['swatch', 'swatch.hue', 'swatch.red'],
+      other: ['tile', 'tile.brim', 'tile.hue'],
+    });
+  });
+
   it('holds what another use of the key gives it', () => {
     const fills =
       "static void fills() { Spool.of('Swatch__c').add('Red__c').add('Hue__c'); Spool.of('Tile__c').add('Brim__c'); }";

@@ -37,16 +37,20 @@ never puts together:
 1. **A property that only keeps a value** is a variable of its class, with the rules of records 0235, 0259 and 0261: one
    whose accessors have no code, `{ get; set; }` or `{ get; private set; }`, and one whose getter gives back what the
    property itself holds, also where it fills it first, as `{ get { if (rims == null) rims = ...; return rims; } set; }`
-   does. One with code in its setter, or whose getter makes another text of what it holds, is not followed. A
-   Visualforce page can give a public property a value. So where an expression of a page or a component names it, and
-   its class is the controller or an extension of one, the value can be one that is not known, as that of a `global` one
-   can.
+   does. Where its getter puts something beside the name that the property holds, as `return 'Hue__c, ' + rim;` does, or
+   writes the name in another way, as `rim.trim()` does, each use names what it gives the property, and the class names
+   what the getter writes, with a field that is not known. One with code in its setter, or whose getter makes another
+   name of what the property holds, as `rim + '__c'` and `rim.left(8)` do, is not followed. A Visualforce page can give
+   a public property a value. So where an expression of a page or a component names it, and its class is the controller
+   or an extension of one, the value can be one that is not known, as that of a `global` one can.
 2. **A flag that keeps the answer of a condition** chooses the ways as the condition does. A local `Boolean` that is
    declared with a condition and never assigned again says what the condition says, also through `!`, `&&` and `||`. A
    call that hands a method a condition, or such a variable, hands it `true` under what holds where the condition does,
    and `false` under what holds where it does not. And a variable of a class of the type `Boolean` is followed as a text
    of the class is (record 0259), with the texts `true` and `false`: what a constructor works out of the name it is
-   given, or a use hands it, chooses the ways of the methods of that object.
+   given, or a use hands it, chooses the ways of the methods of that object. A condition on a text that an object keeps
+   as it is made with chooses its ways in the same way where it asks what the text contains, or how it starts or ends,
+   and where a local variable of the method holds the text.
 3. **A field of a record of a custom metadata type that `get` names** gives what `record.Name` gives, where each name
    that the text can be is known: each under the conditions of its name, and under that of its record, so that two
    fields read on one variable go together only as one record holds them. Where the calls of a method give it the name,
@@ -61,9 +65,12 @@ never puts together:
 5. **The records of a list** are followed from a list of a class into a local one, as `more.add(swatch)` in a loop
    through it puts them there, and back. What one constructor or one member gives the variables of an object goes
    together also in what the class itself reads, where Salesforce runs it and no use is read: a flag or a text with the
-   name of the object it was worked out of, and with records that only some of the uses give.
+   name of the object it was worked out of, and with records that only some of the uses give. And what one `new` gives a
+   variable of each object that it makes, in a method that keeps the objects or gives them back, is in the list of each
+   object that adds it there, beside what the uses of that object add.
 6. **A query that asks for records with a list of one text**, `IN :new List<String>{ name }`, asks for those of the
-   text, also where a method hands its parameter to another one in such a list.
+   text, also where a method hands its parameter to another one in such a list, and one with `NOT IN` of such a list
+   asks for those of any other text.
 7. **What a helper makes of a list, or of the keys of a map, that it is handed** is made of the one list that the call
    gives: each place where it writes an item into one text holds the same item, and for a list that holds nothing all of
    them are empty together. The texts that the code makes of one such list
@@ -76,6 +83,9 @@ never puts together:
    record [0255](0255-a-name-stays-with-the-query-that-the-code-puts-it-in.md)), also where the code writes characters
    beside what the record gives, as `rims.add('toLabel(' + rim + ')' + rule.Coat__c + 'Spare')` does (`plus`). The last
    of them were read as the name of a field.
+10. **A query whose select list holds nothing**, since only a record that the snapshot does not hold would add a name to
+    it, is read with a field that is not known in its place, so that its object and the fields of its conditions are
+    named. It is read so only where no other text of the same query can be read.
 
 **What stays.** Each of these is a limit that is known:
 
@@ -84,7 +94,13 @@ never puts together:
 - A flag that code outside the methods of its object sets, `one.wide = true`, or that a method sets that gives back its
   own object, chooses no way: both are read.
 - A flag that a method gives back, `static Boolean isWide(String name) { return name == 'Swatch__c'; }`, chooses no way.
-- A condition that asks a text of the class whether it is `null` or how it ends chooses no way of an object.
+- A condition that asks a text of the class whether it is `null` or how long it is chooses no way of an object, nor does
+  one on the name that `String.valueOf(swatches.getSObjectType())` gives of a list of the class: each object is read
+  with the names of both ways.
+- A helper that is handed the names of two fields which belong together, and asks a record for each, is read with each
+  pair that two calls could make.
+- A class is not known to be one that JSON fills where a variable or a parameter carries its name to `Type.forName`, as
+  `String name = Hue.class.getName();` does. Where both stand in one expression, it is.
 - A field that `get` names of a record that a parameter of the type `SObject` holds is not known.
 - A field that a parameter names and that the code writes only as a token, `Tint_Rule__mdt.Aim__c`, is not known.
 - Which of its records a helper that is handed a map takes with a key is not followed: a checkbox of the record chooses
