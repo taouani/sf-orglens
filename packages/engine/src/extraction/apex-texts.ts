@@ -4243,9 +4243,10 @@ export function othersAt(texts: Texts, place: Pos): Texts {
  * Nothing where it can be a text they do not show, such as `null`. Where it is put together of texts that are every one
  * they can be and others, as `'Tint_' + name`, `likes` has the parts, `undefined` for what is not known (decision record
  * 0263): every text it can be is of that form, or of one of several. Of a variable of a class those are the texts that
- * code gives it, and it can be `null`.
+ * code gives it, and it can be `null`. `held` is the number of a variable that an object keeps as it is made: what the
+ * method makes only of some texts goes with the objects that hold one of them.
  */
-export type Shown = 'whole' | 'handed' | { readonly likes: readonly Like[] } | undefined;
+export type Shown = 'whole' | 'handed' | { readonly likes?: readonly Like[]; readonly held?: number } | undefined;
 
 /** The parts of a text in a row, `undefined` for one that is not known, or `null` for a value that is `null` (`Shown`). */
 export type Like = readonly (string | undefined)[] | null;
@@ -4784,7 +4785,9 @@ function fitting(
       continue;
     }
     fits.set(param, through);
+    const held = typeof shows === 'object' ? shows.held : undefined;
     if (of !== undefined) caller.push(...all.map((condition) => ({ ...condition, param: of })));
+    else if (held !== undefined) caller.push(...onHeld(ofWhole, held));
     // What the conditions let through is what the call gives here (decision record 0259): of the texts that records hold
     // in a field, or that a loop goes through, only `null` can be missing.
     else if (ofWhole.length > 0 && (sure || (given.every(isOfRecord) && !ofWhole.every(holdsForNull))))
@@ -4792,6 +4795,14 @@ function fitting(
   }
   return { args: fits, under: caller };
 }
+
+/** Conditions on a parameter, as ones on the variable of the class, by its number, whose text a call gives (`Shown`). */
+const onHeld = (conditions: readonly Condition[], variable: number): readonly Condition[] =>
+  conditions.flatMap(({ is, values, folded, asked, ofText }) => {
+    if (ofText === true || values.includes(NO_TEXT)) return [];
+    if (is) return [holdsOneOf(variable, values)];
+    return asked === true ? [] : [holdsNoneOf(variable, values, folded)];
+  });
 
 /** What the conditions of some texts, of which one is made, leave of each variable together. */
 function eitherOf([first = [], ...more]: Texts): readonly Condition[] {
@@ -4870,14 +4881,35 @@ export interface GivenValues {
 }
 
 /**
+ * What the member that is reported says itself of a variable of its object, each text known, and what stands for those
+ * that its calls read, where they read some (`Piece.ofCalls`).
+ */
+export interface OwnHeld {
+  readonly own: Texts;
+  readonly left?: Text;
+}
+
+/**
  * The texts that the calls of the method that is reported can make, of those made under conditions on a parameter of it
  * (decision record 0230). `given` says what the calls give a parameter. Where not every value is known, only the text of
- * a record that the snapshot does not hold is left out, unless a call names such a record.
+ * a record that the snapshot does not hold is left out, unless a call names such a record. `held` says what the member
+ * says of a variable of its object, by its number: a text that asks it to hold another one is none of the member, but of
+ * the calls that read what the variable holds.
  */
-export function asCalled(texts: Texts, given: (param: number) => GivenValues): Texts {
+export function asCalled(
+  texts: Texts,
+  given: (param: number) => GivenValues,
+  held: (variable: number) => OwnHeld | undefined = () => undefined,
+): Texts {
+  let left: Text | undefined;
   const isMet = (condition: Condition): boolean => {
-    // A condition on a variable that holds a record is on no parameter (decision record 0171).
-    if (condition.record === true) return true;
+    if (condition.record === true) {
+      if (condition.ofHeld === true || !isOfOneObject(condition)) return true;
+      const said = held(condition.param);
+      if (said === undefined || said.own.some((one) => meets(one, [condition]))) return true;
+      left ??= said.left;
+      return false;
+    }
     const { values, all, likes = [] } = given(condition.param);
     const isOfAny = condition.is || condition.asked !== true;
     if (!all && likes.length === 0 && isOfAny) return true;
@@ -4887,6 +4919,7 @@ export function asCalled(texts: Texts, given: (param: number) => GivenValues): T
     );
   };
   const made = texts.filter((text) => conditionsOf(text).every(isMet));
+  if (made.length === 0 && left !== undefined) return [left];
   if (!made.some(isFolded)) return made;
   // A part that no call makes is left out of the text (decision record 0255).
   return made.map((text) => text.map((piece) => (piece.only?.every(isMet) === false ? turnedOff(piece) : piece)));

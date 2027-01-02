@@ -124,6 +124,30 @@ describe('what else can give a method an object', () => {
     ).toEqual(['swatch.red']);
   });
 
+  it.each([
+    ['casts', 'Id key = (Id) text;', 'key'],
+    ['casts where it asks', '', '((Id) text)'],
+    ['gives an id', 'Id key = text;', 'key'],
+    ['makes an id of with `Id.valueOf`', '', 'Id.valueOf(text)'],
+  ])('is an id that the method is given as a text, which it %s', (_, start, key) => {
+    const ask = `${key}.getSObjectType().getDescribe().fields.getMap().get('Red__c').getDescribe();`;
+    const named = (...go: readonly string[]): Record<string, string[]> =>
+      namedBy(`void use(String text) { ${start} ${ask} }`, ...go);
+    const mid = 'void mid(String text) { use(text); }';
+    expect(named(mid, 'void go(Swatch__c one) { mid(one.Id); }')).toEqual({ go: ['swatch.red'] });
+    expect(named('void go(Swatch__c one) { String copy = one.Id; use(copy); }')).toEqual({ go: ['swatch.red'] });
+    expect(named('void go(Swatch__c one) { use(String.valueOf(one.Id)); }')).toEqual({ go: ['swatch.red'] });
+  });
+
+  it.each(['key != null ? NAME : key', 'key == null ? key : NAME', 'null != key ? NAME : (key)'])(
+    'is an id of which a method gives the name of the object, or `null` where it is none: %s',
+    (way) => {
+      const gives = `String nameOf(Id key) { return ${way.replace('NAME', 'String.valueOf(key.getSObjectType())')}; }`;
+      const use = "void use(Id key) { Database.query('SELECT Red__c FROM ' + nameOf(key)); }";
+      expect(namedBy(gives, use, 'void go(Swatch__c one) { use(one.Id); }')).toEqual({ go: ['swatch', 'swatch.red'] });
+    },
+  );
+
   it('is a map of records', () => {
     expect(
       namedBy(

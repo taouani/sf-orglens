@@ -236,6 +236,7 @@ import {
   type ListsGiven,
   type Mark,
   type Holding,
+  type OwnHeld,
   type Reader,
   type Shown,
   type Text,
@@ -1595,17 +1596,46 @@ const isTypeOfClass = (type: Type): boolean =>
 /** What a method can ask a variable for whose object a call gives (`usesVariable`). */
 type AsksOfVariable = 'object of an id' | 'records of a text' | 'records of a type';
 
+/** The one argument of `Id.valueOf(text)`, `String.valueOf(id)` and the like, for the type `of` that is named in front. */
+function valueOfArg(expr: Expr, of: string): Expr | undefined {
+  if (expr.kind !== 'call' || foldName(expr.name.text) !== 'valueof' || folded(expr.target) !== of) return undefined;
+  return expr.args.length === 1 ? expr.args[0] : undefined;
+}
+
+/** The ways of a condition of `a != null ? b : a`, whose second way gives no more than `null`, as `a == null ? a : b`. */
+function waysOf(expr: Extract<Expr, { kind: 'ternary' }>): readonly [Expr, Expr] {
+  const { cond, then, else: otherwise } = expr;
+  const isEmpty = cond.kind === 'binary' && cond.op === '==';
+  const sides = cond.kind === 'binary' && (isEmpty || cond.op === '!=') ? [cond.left, cond.right] : [];
+  const name = sides.some((side) => isNullLiteral(side)) ? sides.find((side) => side.kind === 'name') : undefined;
+  const way = isEmpty ? then : otherwise;
+  if (name?.kind !== 'name' || way.kind !== 'name' || foldName(name.name.text) !== foldName(way.name.text))
+    return [then, otherwise];
+  const none: Expr = { kind: 'literal', at: way.name.at, text: 'null' };
+  return isEmpty ? [none, otherwise] : [then, none];
+}
+
 /**
  * Whether a body calls a method on a variable, or `JSON.deserialize` with it as an argument, which `asks` says, and the
- * methods that it hands the variable to as it is, by name, number of parameters and place among them.
+ * methods that it hands the variable to as it is, by name, number of parameters and place among them. A text is an id
+ * where the body makes one of it, as `(Id) text`, `Id.valueOf(text)` or `Id id = text` (decision record 0263).
  */
 function usesVariable(
   body: Stmt | undefined,
   variable: string,
   asks: AsksOfVariable,
 ): { uses: boolean; handed: { readonly name: string; readonly arity: number; readonly index: number }[] } {
-  const isIt = (expr: Expr | undefined): boolean =>
-    expr?.kind === 'name' && foldName(expr.name.text) === foldName(variable);
+  const names = new Set([foldName(variable)]);
+  const isIt = (expr: Expr | undefined): boolean => {
+    if (expr?.kind === 'name') return names.has(foldName(expr.name.text));
+    if (asks !== 'object of an id' || expr === undefined) return false;
+    return isIt(expr.kind === 'cast' ? expr.expr : (valueOfArg(expr, 'id') ?? valueOfArg(expr, 'string')));
+  };
+  if (asks === 'object of an id')
+    eachStmt(body, (stmt) => {
+      if (stmt.kind !== 'local') return;
+      for (const { name, init } of stmt.vars) if (isIt(init)) names.add(foldName(name.text));
+    });
   let uses = false;
   const handed: { name: string; arity: number; index: number }[] = [];
   eachExpr(body, (expr) => {
@@ -4814,7 +4844,10 @@ class Resolver implements ApexResolver {
         if (isTypeOfClass(type)) return this.asksOf(method, at, 'records of a type');
         if (type.k !== 'prim') return isOfAnyObject(type);
         if (type.name === 'id') return this.asksOf(method, at, 'object of an id');
-        return type.name === 'string' && this.asksOf(method, at, 'records of a text');
+        return (
+          type.name === 'string' &&
+          (this.asksOf(method, at, 'records of a text') || this.asksOf(method, at, 'object of an id'))
+        );
       });
       this.takeObjects.set(method, known);
     }
@@ -7735,8 +7768,23 @@ class Resolver implements ApexResolver {
       own === undefined ? this.varNamed(expr, this.context.cls, (one) => this.lookup(one) !== undefined) : undefined;
     const held = own?.ofClass ?? (member === undefined ? undefined : this.heldVar(member));
     if (held?.text !== true || held.objects === true || !this.isKeptAsMade(held)) return undefined;
-    return this.tieNumber(`variable ${String(held.id)}`);
+    return this.numberHeld(held, undefined);
   }
+
+  /**
+   * What the member that is reported says itself of a variable of its object, by its number (`heldNumber`), where every
+   * text is known (decision record 0263): what each object is made with, and not what its calls read. `undefined` where
+   * it can be any text, and where the member is not reported.
+   */
+  private readonly ownHeld = (variable: number): OwnHeld | undefined => {
+    const held = this.heldOfNumber.get(variable);
+    if (held === undefined || this.gathering || this.context.quiet || this.context.uses !== undefined) return undefined;
+    const isOfCalls = (text: Text): boolean => text.some((piece) => piece.k === 'hole' && piece.ofCalls === true);
+    const all = this.heldText(held, undefined) ?? NOT_KNOWN;
+    const [own, left] = [all.filter((text) => !isOfCalls(text)), all.find(isOfCalls)];
+    if (!own.every((text) => known(text) !== undefined)) return undefined;
+    return { own, ...(left === undefined ? {} : { left }) };
+  };
 
   /**
    * Whether an object keeps the text that it is made with in a variable, so that what the object did for its text goes
@@ -8152,8 +8200,10 @@ class Resolver implements ApexResolver {
     if (this.exact(arg)) return 'whole';
     const like = this.likeOf(arg);
     if (like !== undefined) return { likes: [like] };
-    const given = this.heldWhole(texts);
-    if (given !== undefined) return { likes: given };
+    const held = arg.kind === 'name' || arg.kind === 'dot' ? this.heldNumber(arg) : undefined;
+    const given = this.heldWhole(texts, held);
+    if (given !== undefined || held !== undefined)
+      return { ...(given === undefined ? {} : { likes: given }), ...(held === undefined ? {} : { held }) };
     if (this.namesObject(arg, texts)) return Resolver.shownObject(texts);
     if (arg.kind !== 'name') return undefined;
     return (this.paramOf(arg, 'string') ?? this.paramOf(arg, 'boolean')) === undefined ? undefined : 'handed';
@@ -8161,13 +8211,16 @@ class Resolver implements ApexResolver {
 
   /**
    * The texts that a variable of a class holds, which is all that an expression is, where each is known: it is one of
-   * them, or `null` (decision record 0263). Not of a variable that code adds to, as `mode += 'x'`: it holds more.
+   * them, or `null` (decision record 0263). Not of a variable that code adds to, as `mode += 'x'`: it holds more. One
+   * that an object keeps as it is made, by its number `kept`, is never `null` where it is declared with a text.
    */
-  private heldWhole(texts: Texts | undefined): readonly Like[] | undefined {
+  private heldWhole(texts: Texts | undefined, kept: number | undefined): readonly Like[] | undefined {
     if (texts === undefined || texts.length === 0 || !texts.every(isHeldByObject)) return undefined;
     const names = texts.flatMap((text) => known(text) ?? []);
     const isWhole = names.length === texts.length && !texts.some((text) => this.isAddedTo(text));
-    return isWhole ? [null, ...names.map((name) => [name])] : undefined;
+    const init = kept === undefined ? undefined : this.heldOfNumber.get(kept)?.member.init;
+    const isText = init !== undefined && !isNullLiteral(init);
+    return isWhole ? [...(isText ? [] : [null]), ...names.map((name) => [name])] : undefined;
   }
 
   /** Whether the code gives the variable of a class that holds a text (`heldWhole`) one made of what it held before. */
@@ -8934,9 +8987,10 @@ class Resolver implements ApexResolver {
         const type =
           inner.objects !== undefined && isOfAnyObject(refined) ? ofObjects(refined, inner.objects) : refined;
         const stripped = inner.stripped === undefined ? {} : { stripped: inner.stripped };
+        const ofId = type.k === 'prim' && inner.objects !== undefined ? { objects: inner.objects } : {};
         return inner.texts === undefined
-          ? { type, declared, ...stripped }
-          : { type, declared, texts: inner.texts, ...stripped };
+          ? { type, declared, ...ofId, ...stripped }
+          : { type, declared, ...ofId, texts: inner.texts, ...stripped };
       }
       case 'assign': {
         const right = this.ev(expr.right);
@@ -9003,13 +9057,14 @@ class Resolver implements ApexResolver {
       case 'ternary': {
         const { yes, no } = this.condition(expr.cond);
         const [holds, not] = [this.narrowed(expr.cond, true), this.narrowed(expr.cond, false)];
+        const [a, b] = waysOf(expr);
         const [then, otherwise] = this.eitherArm(
-          () => this.narrowedTo(holds, () => this.underWay(yes, () => this.ev(expr.then))),
-          () => this.narrowedTo(not, () => this.underWay(no, () => this.ev(expr.else))),
-          [expr.then, expr.else],
+          () => this.narrowedTo(holds, () => this.underWay(yes, () => this.ev(a))),
+          () => this.narrowedTo(not, () => this.underWay(no, () => this.ev(b))),
+          [a, b],
           [yes, no],
         );
-        return this.either(then, otherwise, { a: expr.then, b: expr.else }, [yes, no]);
+        return this.either(then, otherwise, { a, b }, [yes, no]);
       }
       case 'index': {
         const target = this.asList(this.ev(expr.target));
@@ -10233,7 +10288,10 @@ class Resolver implements ApexResolver {
           if (named === 'string' && (TEXT_METHODS.has(method) || method === 'valueof')) {
             return this.ofString(method, args, values, expr.name);
           }
-          if (method === 'valueof' && PRIMITIVES.has(named) && named !== 'object') return { type: prim(named) };
+          if (method === 'valueof' && PRIMITIVES.has(named) && named !== 'object') {
+            const objects = named === 'id' ? values[0]?.objects : undefined;
+            return { type: prim(named), ...(objects === undefined ? {} : { objects }) };
+          }
         }
         // `JSON.serialize(records)` and `JSON.deserialize(text, List<SObject>.class)`: a text of records, and the
         // records of one (decision record 0257).
@@ -10581,7 +10639,10 @@ class Resolver implements ApexResolver {
           return Resolver.isToken(first.type) ? Resolver.nameOf(first).texts : first.texts;
       }
     })();
-    return texts === undefined ? { type } : { type, texts };
+    // An id as a text, which a method can make an id again of (decision record 0263).
+    const { objects } = method === 'join' || method === 'format' ? {} : (first ?? {});
+    const ofId = objects === undefined ? {} : { objects };
+    return texts === undefined ? { type, ...ofId } : { type, ...ofId, texts };
   }
 
   /**
@@ -11168,7 +11229,7 @@ class Resolver implements ApexResolver {
       const own = through === undefined ? template : this.textsOfCall(one, template, through);
       const made =
         this.asBefore(one, template, at, through) ?? usedAt(own, at.at, givenTo(one), chooses, undefined, lists);
-      texts.push(this.context.quiet ? made : asCalled(made, (param) => this.valuesOfParam(param)));
+      texts.push(this.context.quiet ? made : asCalled(made, (param) => this.valuesOfParam(param), this.ownHeld));
     }
     return { type, texts: eitherText(texts) };
   }
@@ -12306,10 +12367,11 @@ class Resolver implements ApexResolver {
       readonly by?: BoundCondition['by'];
     }[],
     among?: readonly (string | null)[],
-  ): Pick<RecordType, 'names' | 'asked' | 'from'> {
+  ): Pick<RecordType, 'names' | 'asked' | 'from' | 'ofHeld'> {
     const conditions: Asking[] = [...written];
     const asked: Asked[] = [];
     const ofVariables: ((name: string) => Condition | undefined)[] = [];
+    let ofHeld: RecordType['ofHeld'];
     for (const { field, holds, to, by } of bound) {
       if (to === undefined) continue;
       const { ofBoolean } = to;
@@ -12321,6 +12383,12 @@ class Resolver implements ApexResolver {
           const values = letting(name);
           return values.length === 0 ? undefined : holdsOneOf(to.variable, values);
         });
+        const said = this.ownHeld(to.variable);
+        if (said === undefined) continue;
+        const values = said.own.flatMap((text) => known(text) ?? []);
+        conditions.push({ field: { text: field }, holds, values, ofBoolean });
+        const variable = said.left === undefined ? undefined : this.heldOfNumber.get(to.variable)?.id;
+        if (variable !== undefined) ofHeld ??= { number: to.variable, variable };
         continue;
       }
       const params =
@@ -12358,6 +12426,8 @@ class Resolver implements ApexResolver {
       names: all,
       ...(asked.length === 0 ? {} : { asked }),
       ...(ofVariables.length === 0 ? {} : { from }),
+      // The calls of the member say which record it is where they give the variable its text.
+      ...(ofHeld === undefined ? {} : { ofHeld: all.length === 0 ? { ...ofHeld, isAll: true } : ofHeld }),
     };
   }
 
@@ -12482,7 +12552,11 @@ class Resolver implements ApexResolver {
             : this.bound(arg);
       const like = to === undefined && arg !== undefined && taken === 'string' ? this.likeOf(arg) : undefined;
       if (like !== undefined) one.likes.set(JSON.stringify(like), like);
-      else if (to === undefined || 'variable' in to || ('shapes' in to && to.shapes.length > 0)) one.unknown = true;
+      else if (to !== undefined && 'variable' in to) {
+        const held = this.heldOfNumber.get(to.variable);
+        if (held === undefined) one.unknown = true;
+        else one.variables.add(held.id);
+      } else if (to === undefined || ('shapes' in to && to.shapes.length > 0)) one.unknown = true;
       else if ('param' in to) one.params.add(to.param);
       else for (const value of to.values) one.values.add(value);
     });
@@ -13486,14 +13560,16 @@ class Resolver implements ApexResolver {
           const slot = heldBy === undefined || through === 'this' ? all : withoutGiver(all, heldBy.id);
           const own = this.callsPart(use, slot);
           const tied = this.textsOfCall(one, own, through);
-          const part = ofOne ? this.heldBeside(own, tied, lists) : tied;
+          const part = ofOne ? this.heldBeside(own, tied, lists, onValue === undefined ? undefined : at.at) : tied;
           const isList = makes && index === 1;
           const filled = usedAt(isList ? this.tiedList(one, part) : part, at.at, given, shown, stands, lists, places);
           // What the method chooses by a variable of its object goes with what the object holds.
           const texts = ofOne && heldBy === undefined ? filled.filter((text) => canHold(conditionsOf(text))) : filled;
           if (isList) return this.tiedCall(one, texts, at.at);
           // The member that is reported makes a text only where one of its own calls does (decision record 0170).
-          return ctx.uses === undefined ? this.marked(asCalled(texts, (param) => this.valuesOfParam(param))) : texts;
+          return ctx.uses === undefined
+            ? this.marked(asCalled(texts, (param) => this.valuesOfParam(param), this.ownHeld))
+            : texts;
         });
         // A name that the object is never given, where the code gives one to others of its class, is `null` and names
         // nothing (decision record 0263).
@@ -13582,9 +13658,10 @@ class Resolver implements ApexResolver {
    * The texts of a use that are made under a condition on what a variable of the object holds, as of a record that a list
    * of it has, and that do not hold the variable: each where the object that the call is made on holds one that meets
    * the condition, with what ties it to the rest of the object (decision record 0263). `tied` are the texts as they are
-   * of that object.
+   * of that object. What the class gives each object itself stands at `ofClass`: a text that nothing else makes is said
+   * by the class.
    */
-  private heldBeside(texts: Texts, tied: Texts, lists: HeldLists): Texts {
+  private heldBeside(texts: Texts, tied: Texts, lists: HeldLists, ofClass: Pos | undefined): Texts {
     if (!texts.some((text) => conditionsOf(text).some((one) => this.heldOfNumber.has(one.param)))) return tied;
     const items = new Map<HeldVar, readonly Text[] | undefined>();
     const itemsOfHeld = (held: HeldVar): readonly Text[] | undefined => {
@@ -13601,14 +13678,26 @@ class Resolver implements ApexResolver {
         const held = this.heldOfNumber.get(one.param);
         if (held !== undefined) asked.set(held, [...(asked.get(held) ?? []), one]);
       }
-      let made: Texts = [tied[index] ?? text];
+      const isOfClass = (item: Text): boolean =>
+        ofClass !== undefined && item.length > 0 && item.every(({ at }) => at !== undefined && samePlace(at, ofClass));
+      const isGiven = text.some(
+        (piece) => piece.k === 'hole' && (piece.variable ?? piece.param ?? piece.arg) !== undefined,
+      );
+      let made = [{ texts: [tied[index] ?? text] as Texts, isSaid: asked.size > 0 && !isGiven }];
       for (const [held, conditions] of asked) {
         if (text.some((piece) => piece.k === 'hole' && piece.variable === held.id)) continue;
-        const meeting = itemsOfHeld(held)?.filter((item) => meets(item, conditions));
+        const items = itemsOfHeld(held)?.filter((item) => meets(item, conditions));
         const before = made;
-        if (meeting !== undefined) made = meeting.flatMap((item) => under(before, conditionsOf(item)));
+        made = before.flatMap(({ texts: some, isSaid }) =>
+          items === undefined
+            ? [{ texts: some, isSaid: false }]
+            : items.map((item) => ({
+                texts: under(some, conditionsOf(item)),
+                isSaid: isSaid && isOfClass(item),
+              })),
+        );
       }
-      return made;
+      return made.flatMap((one) => (one.isSaid ? [] : one.texts));
     });
   }
 
@@ -14198,7 +14287,13 @@ class Resolver implements ApexResolver {
       };
       for (const { part, holder } of this.members.values()) {
         for (const body of bodiesOf(part.syntax)) {
+          const only = new Set<Expr>();
           eachExprAndBind(body, (expr) => {
+            // `Pricing.class.getName()` and `Type.forName('Pricing').newInstance()` hand the type to no code that reads JSON.
+            if (expr.kind === 'call' && expr.target !== undefined) only.add(expr.target);
+            const asText = valueOfArg(expr, 'string');
+            if (asText !== undefined) only.add(asText);
+            if (only.has(expr)) return;
             if (expr.kind === 'class') take(expr.type, holder);
             const written = expr.kind === 'call' ? forName(expr) : undefined;
             if (written !== undefined) named(written.name.split('.'), holder);
@@ -17002,7 +17097,7 @@ class Resolver implements ApexResolver {
     });
     const all = [...given, () => own];
     const made = loosened(usedAt(from, at.at, all, shown, [...stands, true], this.heldLists));
-    return this.context.quiet ? made : asCalled(made, (param) => this.valuesOfParam(param));
+    return this.context.quiet ? made : asCalled(made, (param) => this.valuesOfParam(param), this.ownHeld);
   }
 
   /**

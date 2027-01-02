@@ -128,6 +128,16 @@ place, with what that object holds there, and the caller reports it.**
     query give fields of the object of that query, also in a method that is handed a record. Where nothing ties the two,
     a field is that of the object that has it, and a name that none of them has is said to be of an object that is not
     known, and is not one that each of them lacks.
+16. **A name that an object keeps and is asked by.** Where a variable of the class holds the name of a record of custom
+    metadata, `DeveloperName = :chosen`, or the name that a method chooses a way by, the class does for that name what
+    it does for the objects that hold it: it says so itself where it gives the name to each of its objects, and each
+    use says it where the constructor or a method of the class is given the name there. So two batch classes whose
+    variable names their record each name the object and the fields of their own record, and not those of every record.
+17. **An object made by the name of its type, and an id kept as a text.** `Type.forName('Spool').newInstance()` and
+    `Spool.class.getName()` hand the type to nothing that reads JSON into an object of it, so what the objects of the
+    class hold stays known. And a parameter that is a text and of which the method makes an id, with `(Id) text`,
+    `Id.valueOf(text)` or `Id key = text`, and then asks that for its object, is of the object of the id that a call
+    gives, as an `Id` is since record 0257. `key != null ? nameOf(key) : key` gives the name, or `null`.
 
 **What stays.** Each of these is a limit that is known:
 
