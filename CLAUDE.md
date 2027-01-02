@@ -391,12 +391,14 @@ packages/cli   the `orglens` binary                            imports only `@sf
   it is declared with or that a call hands (`tokenOf`). What a helper writes of an item more than once into one text is
   the same item (`ITSELF`), or nothing at each place for an empty list (`EMPTY`), and the texts of such lists are of
   one form however many items each holds (`formBy`). A query that selects nothing, since the snapshot lacks the record
-  that would add a name, is read with a field that is not known (`withAField`, decision record 0264).
-  A field of a record of a custom metadata type that holds a text by its
-  file, or by the files of its records where no file of the snapshot defines it (decision record 0224), gives the texts
-  the records of the snapshot hold, of the records the code names with `getInstance` or `getAll().get`, of those that
-  can meet the conditions of the query in brackets that gives them, the ones `AND` joins that compare a field with a
-  text or a flag (decision record 0223), or by `=` or `!=` with a value the code writes or a `String` or `Boolean`
+  that would add a name, is read with a field that is not known (`withAField`, decision record 0264). The ways of a list
+  of columns become one text, in which a column stands under the conditions of the ways that hold it and goes with its
+  comma where a call rules them out (`waysInOne`, `withoutParts`), and a key of a map of records of a custom metadata
+  type goes with the record under it (`isOfValue`). A field of a record of a custom metadata type that holds a text by
+  its file, or by the files of its records where no file of the snapshot defines it (decision record 0224), gives the
+  texts the records of the snapshot hold, of the records the code names with `getInstance` or `getAll().get`, of those
+  that can meet the conditions of the query in brackets that gives them, the ones `AND` joins that compare a field with
+  a text or a flag (decision record 0223), or by `=` or `!=` with a value the code writes or a `String` or `Boolean`
   parameter the method never assigns, whose value each call says, also of the records the method gives back (`chosen`
   and `recordsGiven`, decision record 0230), or of every one, at the place where the code reads the field, and a field
   set the code names, by a text or a token, reads the fields it shows there (decision record 0092). Where the code reads

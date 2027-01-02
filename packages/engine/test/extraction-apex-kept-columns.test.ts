@@ -190,8 +190,7 @@ describe('the columns that a helper makes of the keys of a map it is handed', ()
       spot: `Spot_${String(place)}`,
       hems: Array.from({ length: place + 1 }, (_hem, index) => `Hem_${String(place)}_${String(index)}`),
     }));
-    // One column of each object has an alias, and the one after it a label with a text of its own: of so many texts, some
-    // are not known, which leaves a part of each query that is not.
+    // One column of each object has an alias, and the one after it a label with a text of its own.
     const glosses: Readonly<Record<number, string>> = { 1: 'a', 2: 'b' };
     const records = Object.fromEntries(
       many.flatMap(({ spot, hems }) =>
@@ -211,7 +210,80 @@ describe('the columns that a helper makes of the keys of a map it is handed', ()
       const of = spot.toLowerCase();
       const columns = hems.map((hem) => `${of}.${hem.toLowerCase()}`);
       const named = all[`go${String(place)}`]?.filter((one) => one !== '');
-      expect(named?.sort(), spot).toEqual([of, `${of}.?`, ...columns].sort());
+      expect(named?.sort(), spot).toEqual([of, ...columns].sort());
+    });
+  });
+});
+
+describe('what a helper makes of a key of a map and of the record under it', () => {
+  /** The settings of `Swatch__c` whose two fields make a name only together, and the two names. */
+  const halves = {
+    Warm: { Of__c: 'Swatch__c', Aim__c: 'Hue', Coat__c: '__c' },
+    Cold: { Of__c: 'Swatch__c', Aim__c: 'Red', Coat__c: '_Spare__c' },
+  };
+  const go = "static void go() { begin('Swatch__c', 'Aim__c'); }";
+
+  it.each([
+    ['of a helper that is handed the map', [rims(), ...fills('brims.add(rim + rule.Coat__c);'), go]],
+    ['that asks for the record in place', [rims(), ...fills('brims.add(rim + tones.get(rim).Coat__c);'), go]],
+    [
+      'of the method that fills the map',
+      [
+        rims('= :name', 'rule.Aim__c').replace(
+          'return tones; }',
+          fills('brims.add(rim + rule.Coat__c);')[0]?.replace(/^.*?\{ /, '') ?? '',
+        ),
+        "static void go() { Database.query('SELECT ' + rims('Swatch__c', 'Aim__c') + ' FROM Swatch__c'); }",
+      ].map((member) => member.replace('static Map<String, Tint_Rule__mdt> rims', 'static String rims')),
+    ],
+  ])('goes together, in the loop %s', (_, members) => {
+    // No other pair is made: `Red__c` is a field of the object, and is not named. No file defines the other field.
+    expect(named(members, halves)['go']).toEqual(['none.red_spare', 'swatch', 'swatch.hue']);
+  });
+
+  it('is known for the settings of each object, however many each bring a text of their own', () => {
+    const many = Array.from({ length: 60 }, (_, place) => ({ of: place % 20, hem: `Hem_${String(place)}` }));
+    const others = many.map(({ of, hem }) => [
+      `Mild_${hem}`,
+      { Of__c: `Spot_${String(of)}__c`, Aim__c: `${hem}__c`, Coat__c: `${hem} spare`, Gloss__c: 'd' },
+    ]);
+    const records: Records = {
+      ...(Object.fromEntries(others) as Records),
+      Mild: { Of__c: 'Swatch__c', Aim__c: 'Blue__c', Coat__c: 'd', Gloss__c: 'd' },
+      Bare: { Of__c: 'Swatch__c', Aim__c: 'Hue__c', Coat__c: 'e', Gloss__c: 'd' },
+    };
+    const body = "brims.add(rim); brims.add('toLabel(' + rim + ')' + rule.Coat__c + 'Spare');";
+    expect(named([rims(), ...fills(body), SWATCH, TILE], records)).toEqual({
+      go: ['swatch', 'swatch.blue', 'swatch.hue', 'swatch.red'],
+      other: BOTH.other,
+    });
+  });
+});
+
+describe('the columns that a method adds to a list of each object it is handed', () => {
+  it('are of the object of each use, also those that no file defines', () => {
+    const reel = [
+      'public class Reel {',
+      'String object; List<String> rims = new List<String>();',
+      'public Reel of(String name) { object = name; return this; }',
+      'public Reel add(String name) { rims.add(name); return this; }',
+      'public void run() { List<String> brims = new List<String>(); for (String rim : rims) { brims.add(rim); }',
+      "Database.query('SELECT ' + String.join(brims, ', ') + ' FROM ' + object); }",
+      '}',
+    ];
+    const more = ".add('Name').add('Hem_1__c').add('Hem_2__c')";
+    const use = (method: string, object: string, own: string): string =>
+      `void ${method}() { Reel reel = new Reel().of('${object}').add('${own}'); spread(reel); reel.run(); }`;
+    const members = [
+      `void spread(Reel some) { some${more}; }`,
+      use('go', 'Swatch__c', 'Red__c'),
+      use('other', 'Tile__c', 'Brim__c'),
+    ];
+    const all = namedByText(reader, members, undefined, {}, { Reel: reel }, OBJECTS);
+    const ofThem = Object.entries(all).map(([method, what]) => [method, what.filter((one) => one !== '')] as const);
+    expect(Object.fromEntries(ofThem.filter(([, what]) => what.length > 0))).toEqual({
+      go: ['none.hem_1', 'none.hem_2', 'swatch', 'swatch.red'],
+      other: ['none.hem_1', 'none.hem_2', 'tile', 'tile.brim'],
     });
   });
 });

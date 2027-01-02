@@ -282,7 +282,7 @@ describe('a text of Apex', () => {
       { ...is('a', 'b'), record: true },
     ]);
     const asked = (value: string): Condition => ({ ...is(value), asked: true });
-    expect(either([asked('a')], [asked('b')])).toEqual([]);
+    expect(either([asked('a')], [asked('b')])).toEqual([{ ...is('a', 'b'), asked: true }]);
     expect(either([is('c'), asked('a')], [is('b')])).toEqual([]);
     // The case counts where each of the conditions counts it.
     const exact = (value: string): Condition => ({ ...is(value), folded: false });
@@ -891,15 +891,25 @@ describe('a text of Apex', () => {
       distinct([...alone, ...alone.flatMap((list) => appended([list], [word(item)]))]);
     const grown = grownBy('Id');
     const shown = (texts: Texts): (string | undefined)[] => texts.map(known);
+    /** What a text says in each round: the columns that the round holds of it. */
+    const ofEach = (texts: Texts): string[] =>
+      names.map((_, index) =>
+        texts
+          .flat()
+          .filter(({ only }) => only?.every(({ values }) => values.includes(`Round${String(index)}`)) !== false)
+          .map((piece) => (piece.k === 'chars' ? piece.text : '?'))
+          .join(''),
+      );
 
     it('leaves out a way of which another one holds every item', () => {
+      // The ways are one text, of which each round holds its own column and the one of every round (decision record 0264).
       const made = separated(grown, [word(', ')]);
-      expect(shown(made)).toEqual(names.map((name) => `${name}, Id`));
-      expect(made.map((text) => new Set(conditionsOf(text)).size)).toEqual(names.map(() => 1));
+      expect(made).toHaveLength(1);
+      expect(ofEach(made)).toEqual(names.map((name) => `Id, ${name}`));
       expect(shown(itemsOf(grownBy(names[0] ?? '')))).toEqual(names);
       // An item that is added later is added to each, and what is left out is not counted among them.
       const more = distinct([...appended(grown, [word('Name')])]);
-      expect(shown(separated(more, [word(', ')]))).toEqual(names.map((name) => `${name}, Id, Name`));
+      expect(ofEach(separated(more, [word(', ')]))).toEqual(names.map((name) => `Id, Name, ${name}`));
       // So it is of the list after the items of another one.
       expect(shown(separated(appendedAll([[word('Name')].flat()], grown), [word(', ')])).length).toBe(MOST_TEXTS);
     });

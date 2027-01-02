@@ -167,7 +167,12 @@ interface Wrap {
   readonly changed?: readonly Later[] | undefined;
   readonly before: Text;
   readonly after: Text;
+  /** The item is the key of an entry of a map, and the map holds one of these records under it (`isOfValue`). */
+  readonly values?: readonly string[] | undefined;
 }
+
+/** What the rounds of a loop make of an item: this, or of a key of a map what the record says that is under it. */
+type Wraps = Wrap | readonly Wrap[];
 
 /** How `split` makes a list of the text that a call gives: its pattern, and what the method changes in the text before. */
 interface Cut {
@@ -180,10 +185,12 @@ interface Cut {
  * whose key can be `of` where that is known (decision record 0259). Where a call or a variable of a class says what the
  * key is, `at` holds the texts it can be, and the number of the condition that tells the entries apart (`valuesAt`).
  */
-interface Entry {
+export interface Entry {
   readonly part: 'key' | 'value';
   readonly of?: string;
   readonly at?: { readonly keys: Texts; readonly subject: number };
+  /** The values are records of custom metadata, each by its name (`isOfValue`). */
+  readonly ofRecords?: true;
 }
 
 type Hole = Extract<Piece, { k: 'hole' }>;
@@ -288,7 +295,7 @@ type Piece = (
       /** The texts that a condition of the code rules out for the part (`notEmpty`). */
       readonly without?: Without;
       /** What a loop made of each item of the list, which it put into another (`ofRounds`), in this order. */
-      readonly wraps?: readonly Wrap[];
+      readonly wraps?: readonly Wraps[];
       /** Beside `each`: the number of the variable of the loop that goes through the list. */
       readonly loop?: number;
       /** Beside `loop`: the round of the loop, as the way of the list and the place of the item in it (`byRound`). */
@@ -807,10 +814,14 @@ export function besideOthers(way: Text): Text | undefined {
   return own.length === 0 ? undefined : own;
 }
 
-/** Whether an item of a list is a name, or a path of names as `Account.Name`, and no other part of a query. */
-function isNameAlone(item: Text): boolean {
+/**
+ * Whether an item of a list is a name, or a path of names as `Account.Name`, or what a function of a select list makes of
+ * one, as `toLabel(Status) label`, and no other part of a query.
+ */
+function isColumn(item: Text): boolean {
   const text = known(item)?.trim();
-  return text !== undefined && /^[\w$]+(?:\.[\w$]+)*$/u.test(text) && !QUERY_WORDS.has(text.toLowerCase());
+  if (text === undefined || QUERY_WORDS.has(text.toLowerCase())) return false;
+  return /^(?:[\w$]+(?:\.[\w$]+)*|[\w$]+\(\s*[\w$]+(?:\.[\w$]+)*\s*\)\s*[\w$]*)$/u.test(text);
 }
 
 /** Whether what stands between two items is a comma, whichever of its texts it is. */
@@ -973,9 +984,12 @@ export function separated(list: Texts, between: Texts): Texts {
   const isList = isComma(between);
   const ways = distinct(list);
   // Of what the code adds to a way that others hold, most is in one of those others too.
-  const isLess = isList && ways.length <= MOST_LISTS && ways.some((text) => text.some(isFewer));
-  const left = isLess ? fullest(new Map(ways.map((text) => [itemKey(text), text])), textKey).values() : ways;
+  const isMany = isList && ways.length > 1 && ways.length <= MOST_LISTS;
+  const left = isMany ? [...fullest(new Map(ways.map((text) => [itemKey(text), text])), textKey).values()] : ways;
+  const inOne = isList ? waysInOne(left, between) : undefined;
+  if (inOne !== undefined) all.push(inOne.text);
   for (const text of left) {
+    if (inOne?.of.has(text) === true) continue;
     if (!isList && text.some(isFewer)) all.push(OTHERS);
     const own = besideOthers(text);
     if (own === undefined) continue;
@@ -992,6 +1006,116 @@ export function separated(list: Texts, between: Texts): Texts {
     for (const one of made) all.push(one.length === 0 ? [EMPTY] : one);
   }
   return distinct(all);
+}
+
+/** The ways of a list that are one text (`waysInOne`), and that text. */
+interface WaysInOne {
+  readonly text: Text;
+  readonly of: ReadonlySet<Text>;
+}
+
+/** A column of the ways of a list: the conditions of each way that holds it, and what it is itself under there. */
+interface ColumnOfWays {
+  readonly item: Text;
+  readonly made: (readonly Condition[])[];
+  readonly own: ReadonlySet<string>[];
+}
+
+/**
+ * The ways of a list of columns as one text that names each column of them (decision record 0264): what settings hold
+ * for each of several names makes a way of the list for each, and the texts of a query that holds three such lists would
+ * be those of every choice of one way of each. A column that not every way holds is a part that the code can leave out
+ * (`Part.only`), once for each set of conditions under which a way holds it, so that a call that rules out the ways of a
+ * column leaves it out. The ways that hold nothing, or anything but columns, are none of them. Ways of one column each
+ * stay as they are: each can be the name of one field.
+ */
+function waysInOne(ways: readonly Text[], between: Texts): WaysInOne | undefined {
+  const [comma, more] = between;
+  if (ways.length < 2 || comma === undefined || more !== undefined) return undefined;
+  const of = new Set<Text>();
+  const each: (readonly Condition[])[] = [];
+  const columns = new Map<string, ColumnOfWays>();
+  let isOfOne = true;
+  for (const way of ways) {
+    const conditions = conditionsOf(way);
+    const { before, items } = partsOf(besideOthers(way) ?? []);
+    if (before.length > 0 || items.length === 0 || !items.every(isColumn)) continue;
+    if (isFolded(way) || !canHold(conditions)) continue;
+    of.add(way);
+    each.push(conditions);
+    isOfOne &&= items.length === 1;
+    for (const item of new Map(items.map((one) => [textKey(one), one])).values()) {
+      const key = textKey(item);
+      const column = columns.get(key) ?? { item, made: [], own: [] };
+      column.made.push(conditions);
+      column.own.push(new Set(conditionsOf(item).map(subjectOf)));
+      columns.set(key, column);
+    }
+  }
+  const [first, ...others] = each;
+  if (of.size < 2 || first === undefined || isOfOne) return undefined;
+  const both = others.reduce(eitherConditions, first);
+  const shared = new Set(both.map(conditionKey));
+  const parts = [...columns.values()].flatMap(({ item, made, own }) =>
+    inFewerSets(made).map((conditions) => {
+      const only = conditions.filter((condition) => !shared.has(conditionKey(condition)));
+      const part: Part = made.length === each.length && only.length === 0 ? {} : { only };
+      // What the column itself is made under in each way, the one text says of it too.
+      const isOwn = (condition: Condition): boolean => own.every((of) => of.has(subjectOf(condition)));
+      return { item, part, apart: [...both, ...only].filter((condition) => !isOwn(condition)) };
+    }),
+  );
+  // A column that every way holds comes first: no text then begins with a comma.
+  const ordered = [...parts.filter(({ part }) => !('only' in part)), ...parts.filter(({ part }) => 'only' in part)];
+  const text = ordered.flatMap(({ item, part, apart }, index) =>
+    [...(index === 0 ? [] : comma), ...item].map((piece): Piece => ({
+      ...unconditioned(piece),
+      ...(both.length === 0 ? {} : { under: both }),
+      ...part,
+      ...(apart.length === 0 ? {} : { apart }),
+    })),
+  );
+  return { text, of };
+}
+
+/**
+ * Sets of conditions as fewer that hold where one of them does, and nowhere else: of those that differ only in what they
+ * ask of one parameter or variable, one that asks for what either does.
+ */
+function inFewerSets(sets: readonly (readonly Condition[])[]): readonly (readonly Condition[])[] {
+  const keyOf = (conditions: readonly Condition[]): string => conditions.map(conditionKey).sort().join(' ');
+  let left = new Map(sets.map((conditions) => [keyOf(conditions), conditions]));
+  for (const subject of new Set(sets.flatMap((conditions) => conditions.map(subjectOf)))) {
+    if (left.size < 2) break;
+    const groups = new Map<string, { readonly rest: readonly Condition[]; readonly own: (readonly Condition[])[] }>();
+    for (const conditions of left.values()) {
+      const rest = conditions.filter((condition) => subjectOf(condition) !== subject);
+      const group = groups.get(keyOf(rest)) ?? { rest, own: [] };
+      group.own.push(conditions.filter((condition) => subjectOf(condition) === subject));
+      groups.set(keyOf(rest), group);
+    }
+    const made = [...groups.values()].flatMap(({ rest, own }) => eachOrOne(own).map((one) => [...rest, ...one]));
+    left = new Map(made.map((conditions) => [keyOf(conditions), conditions]));
+  }
+  return [...left.values()];
+}
+
+/** Sets of conditions that are on one parameter or variable as one that says what they say, where one does. */
+function eachOrOne(sets: readonly (readonly Condition[])[]): readonly (readonly Condition[])[] {
+  const [first, ...others] = sets;
+  if (first === undefined || others.length === 0) return sets;
+  if (sets.some((set) => set.length === 0)) return [[]];
+  const [condition] = first;
+  const asked = askedInEither(sets);
+  if (asked !== undefined) return [[asked]];
+  const all = sets.map(leftOf);
+  const [one, ...more] = all;
+  if (condition === undefined || one === undefined || condition.ofHeld === true) return sets;
+  if (more.some((other) => other?.folded !== one.folded)) return sets;
+  const left = more.reduce<Left>((made, other) => (other === undefined ? made : eitherLeft(made, other)), one);
+  if (left.values.length > MOST_EITHER) return sets;
+  if (!left.is && left.values.length === 0) return [[]];
+  return [[{ param: condition.param, ...(condition.record === true ? { record: true } : {}), ...left }]];
 }
 
 /**
@@ -1122,7 +1246,36 @@ export function inOneList(ways: Texts, start: Texts): Texts {
     }
     if (known === undefined) made.set(group, way);
   }
-  return made.size === ways.length ? ways : distinct([...made.values()]);
+  return made.size === ways.length ? ways : distinct([...made.values()].map(inOneItem));
+}
+
+/**
+ * A way of a list in which what a loop makes of the keys of a map is one item, where the record under the key says what
+ * the loop makes of it (`Wraps`, decision record 0264): the call gives all of them or none.
+ */
+function inOneItem(way: Text): Text {
+  const wrapOf = (item: Text): { readonly of: Hole; readonly wrap: Wrap; readonly key: string } | undefined => {
+    const [of, more] = item;
+    if (more !== undefined || of?.k !== 'hole' || of.wraps === undefined) return undefined;
+    const last = of.wraps.at(-1);
+    if (last === undefined || !('before' in last) || last.values === undefined) return undefined;
+    const rest = { ...of, wraps: of.wraps.slice(0, -1) };
+    return { of: rest, wrap: last, key: itemKey([rest]) };
+  };
+  const { before, items } = partsOf(way);
+  const made = new Map<string, { readonly item: Text; readonly of?: Hole; readonly wraps: Wrap[] }>();
+  for (const [index, item] of items.entries()) {
+    const one = wrapOf(item);
+    const key = one === undefined ? String(index) : one.key;
+    const known = made.get(key) ?? { item, ...(one === undefined ? {} : { of: one.of }), wraps: [] };
+    if (one !== undefined) known.wraps.push(one.wrap);
+    made.set(key, known);
+  }
+  if (made.size === items.length) return way;
+  const all = [...made.values()].map(({ item, of, wraps }): Text =>
+    of === undefined || wraps.length < 2 ? item : [{ ...of, wraps: [...(of.wraps ?? []), wraps] }],
+  );
+  return [...before, ...listOf(all)];
 }
 
 /** Whether a way of a list stands for others, of which it does not say what they hold. */
@@ -1138,7 +1291,7 @@ function spreadOf(
   { spread, cut, entry, wraps, loop, without }: Pick<Hole, 'spread' | 'cut' | 'entry' | 'wraps' | 'loop' | 'without'>,
 ): Texts {
   if (entry?.at !== undefined) return filledOf(valuesAt(text, entry.at.keys, entry.at.subject), without);
-  const taken = entry === undefined ? text : entriesOf(text, entry);
+  const taken = entry === undefined ? text : entriesOf(text, entry, wraps?.some(isOfSome) === true ? 0 : loop);
   const given = cut === undefined ? taken : cutInto(madeLater(taken, cut.changed), cut.by);
   const list = wraps === undefined ? given : given.flatMap((way) => wrapped(way, wraps));
   if (spread === undefined) return filledOf(list, without);
@@ -1189,8 +1342,28 @@ export function couldBe(text: Text, whole: string): boolean {
   return new RegExp(`^${parts.join('')}$`).test(whole);
 }
 
-/** The keys or the values of the entries of a map, as a list of each way that the map can be (`Entry`). */
-export function entriesOf(map: Texts, entry: Entry): Texts {
+/**
+ * The condition that the entry of a round of a loop through a map holds one of some records of custom metadata, by the
+ * number of the variable of the loop (decision record 0264). Its own number is half a step after that one: it is on
+ * nothing else, and is let go where the conditions on the variable are.
+ */
+export const isOfValue = (loop: number, values: readonly string[]): Condition => ({
+  ...{ param: loop + 0.5, record: true, is: true, values, folded: true },
+});
+
+/** The number of the loop of whose round a text is the value of the entry, as `map.get(key)` gives it (`isOfValue`). */
+export function roundOfValue([piece, more]: Text): number | undefined {
+  if (more !== undefined || piece?.k !== 'hole' || piece.spread !== 'each' || piece.entry?.part !== 'value')
+    return undefined;
+  const isChanged = [piece.changed, piece.cut, piece.wraps, piece.entry.at].some((change) => change !== undefined);
+  return isChanged ? undefined : piece.loop;
+}
+
+/**
+ * The keys or the values of the entries of a map, as a list of each way that the map can be (`Entry`): of a key, under
+ * the condition that says which record is under it, where the variable of a loop, `loop`, goes through the keys.
+ */
+export function entriesOf(map: Texts, entry: Entry, loop?: number): Texts {
   return distinct(
     map.map((way) => {
       const { before, items } = partsOf(way);
@@ -1202,7 +1375,12 @@ export function entriesOf(map: Texts, entry: Entry): Texts {
         const [key, value] = parts;
         const name = known(key);
         if (entry.of !== undefined && name !== undefined && name !== entry.of) return [];
-        return under([entry.part === 'key' ? key : value], conditionsOf(item)).map((one): Text => one);
+        const record = loop === undefined || entry.ofRecords !== true ? undefined : known(value);
+        const conditions = conditionsOf(item);
+        return under(
+          [entry.part === 'key' ? key : value],
+          record === undefined || loop === undefined ? conditions : [...conditions, isOfValue(loop, [record])],
+        ).map((one): Text => one);
       };
       const start = before.map((piece): Piece => (isMapGiven(piece) ? { ...piece, entry } : piece));
       const all = new Map(items.flatMap(of).map((item) => [itemKey(item), item]));
@@ -1327,31 +1505,58 @@ export function notEmpty(text: Text, without: Without): Text {
 /** In what a loop made of an item (`Wrap`): the item once more. */
 const ITSELF: Piece = { k: 'hole', at: undefined, of: 'text', spread: 'each' };
 
+/** Whether what a loop makes of a key of a map hangs on the record that is under it. */
+const isOfSome = (wrap: Wraps): boolean => !('before' in wrap) || wrap.values !== undefined;
+
+/** What a loop makes of the keys of a map, by the record that is under them (`isOfValue`). */
+const BY_RECORD = new WeakMap<readonly Wrap[], ReadonlyMap<string, readonly Wrap[]>>();
+
+function wrapsOf(wraps: Wraps, record: string | undefined): readonly Wrap[] {
+  const all = 'before' in wraps ? [wraps] : wraps;
+  if (record === undefined) return all;
+  const made = new Map<string, Wrap[]>();
+  const known = BY_RECORD.get(all) ?? made;
+  if (known === made) {
+    for (const wrap of all)
+      for (const value of wrap.values ?? ['']) made.set(lower(value), [...(made.get(lower(value)) ?? []), wrap]);
+    BY_RECORD.set(all, made);
+  }
+  return [...(known.get('') ?? []), ...(known.get(lower(record)) ?? [])];
+}
+
 /** A way of a list with what a loop makes of each of its items. */
-function wrapped(way: Text, wraps: readonly Wrap[]): Texts {
+function wrapped(way: Text, wraps: readonly Wraps[]): Texts {
   const isList = ([only, more]: Text): boolean =>
     only?.k === 'hole' && only.spread === 'list' && only.changed === undefined && more === undefined;
   const { before, items } = partsOf(way);
   const asWhole = (text: Text): Text =>
     text.map((piece) => (piece.k === 'hole' ? { ...piece, wraps: [...(piece.wraps ?? []), ...wraps] } : piece));
+  const isUnder = ({ param, record }: Condition): boolean => record === true && param === isOfValue(0, []).param;
+  const withWrap = (texts: Texts, wrap: Wrap, kept: ReturnType<typeof keptOf>): Texts =>
+    madeLater(
+      texts.filter((text) => !isWithout(text, wrap.without)),
+      wrap.changed,
+    ).map((text) => {
+      // Where the loop writes the item more than once into the text, each is the same one.
+      const filled = (pieces: Text): Text =>
+        pieces.flatMap((piece) => (piece === ITSELF ? text : [{ ...piece, ...kept }]));
+      return [...filled(wrap.before), ...text, ...filled(wrap.after)];
+    });
   let made: Texts = [isList(before) ? asWhole(before) : before];
   for (const item of items) {
-    const [first] = item;
-    let all: Texts = [isList(item) ? asWhole(item) : item];
-    if (!isList(item)) {
-      const kept = first === undefined ? {} : keptOf(first);
-      for (const wrap of wraps)
-        all = madeLater(
-          all.filter((text) => !isWithout(text, wrap.without)),
-          wrap.changed,
-        ).map((text) => {
-          // Where the loop writes the item more than once into the text, each is the same one.
-          const filled = (pieces: Text): Text =>
-            pieces.flatMap((piece) => (piece === ITSELF ? text : [{ ...piece, ...kept }]));
-          return [...filled(wrap.before), ...text, ...filled(wrap.after)];
-        });
+    if (isList(item)) {
+      made = joined(made, [asItems(asWhole(item))]);
+      continue;
     }
-    if (all.length > 0) made = joined(made, all.map(asItems));
+    const [record] = conditionsOf(item).find(isUnder)?.values ?? [];
+    const own = record === undefined ? item : textWithout(item, isUnder);
+    const [first] = own;
+    const kept = first === undefined ? {} : keptOf(first);
+    // What two records of one key make of it are two items.
+    let all: readonly Texts[] = [[own]];
+    for (const wrap of wraps)
+      all = all.flatMap((texts) => wrapsOf(wrap, record).map((one) => withWrap(texts, one, kept)));
+    for (const texts of all) if (texts.length > 0) made = joined(made, texts.map(asItems));
   }
   return made;
 }
@@ -1503,7 +1708,7 @@ export function withoutNobody(all: readonly Text[]): readonly Text[] {
   const texts = all.map((text): Text => {
     const off = new Set(text.filter(isOfNobody).flatMap(({ only }) => (only === undefined ? [] : [only])));
     if (off.size === 0) return text;
-    return text.map((piece) => (piece.only !== undefined && off.has(piece.only) ? turnedOff(piece) : piece));
+    return withoutParts(text, (only) => off.has(only));
   });
   const holds = (text: Text): boolean =>
     text.some((piece) => isOfNobody(piece) && piece.off !== true) && !text.some(isItem);
@@ -2722,6 +2927,20 @@ function eitherLeft(a: Left, b: Left): Left {
 }
 
 /**
+ * What a query asks of a parameter in either of several ways (`Condition.asked`): that it is one of the values of any of
+ * them (decision record 0264). `undefined` where one of the ways asks anything else.
+ */
+function askedInEither(ways: readonly (readonly Condition[])[]): Condition | undefined {
+  const all = ways.flat();
+  const [first] = all;
+  if (first === undefined || ways.some((way) => way.length !== 1)) return undefined;
+  const isAlike = ({ asked, is, folded, ofItem }: Condition): boolean =>
+    asked === true && is && folded === first.folded && ofItem === first.ofItem;
+  const values = [...new Set(all.flatMap((one) => one.values))];
+  return all.every(isAlike) && values.length <= MOST_EITHER ? { ...first, values } : undefined;
+}
+
+/**
  * The conditions under which a text is made that is made under those of `a` or under those of `b`: those that both have,
  * and of a parameter or a variable on which each has others, that it is one of the values of either (decision record
  * 0239).
@@ -2734,6 +2953,8 @@ function eitherConditions(a: readonly Condition[], b: readonly Condition[]): rea
   const others = bySubject(b, isKept);
   for (const [subject, own] of bySubject(a, isKept)) {
     const other = others.get(subject);
+    const asked = other === undefined ? undefined : askedInEither([own, other]);
+    if (asked !== undefined) made.push(asked);
     const [one, two] = [leftOf(own), other === undefined ? undefined : leftOf(other)];
     const [first] = own;
     if (first === undefined || one === undefined || one.folded !== two?.folded) continue;
@@ -2898,14 +3119,91 @@ function settled(text: Text, of?: readonly (readonly Condition[])[]): Text {
 
 function settledAs(text: Text, conditions: readonly (readonly Condition[])[]): Text {
   if (conditions.every((some) => some.length === 0)) return text;
-  const isOut = new Map<readonly Condition[], boolean>();
-  return text.map((piece) => {
-    if (piece.only === undefined) return piece;
-    const out = isOut.get(piece.only) ?? !canHoldWith(conditions, piece.only);
-    isOut.set(piece.only, out);
-    return out ? turnedOff(piece) : piece;
-  });
+  const left = withoutParts(text, (only) => !canHoldWith(conditions, only));
+  return withColumns(left, new Set(conditions.flat().map(conditionKey)));
 }
+
+/**
+ * A text without the parts that `isOut` says the code leaves out. Most stay in it as what is off (`turnedOff`), so that it
+ * can still be read. A column of a list (`waysInOne`) goes with the comma beside it: what is left reads as before, and is
+ * no longer than what the code makes.
+ */
+function withoutParts(text: Text, isOut: (only: readonly Condition[]) => boolean): Text {
+  const known = new Map<readonly Condition[], boolean>();
+  const isLeft = (only: readonly Condition[]): boolean => {
+    const out = known.get(only) ?? isOut(only);
+    known.set(only, out);
+    return out;
+  };
+  const isOff = ({ only }: Piece): boolean => only !== undefined && isLeft(only);
+  if (!text.some(isOff)) return text;
+  const none = columnsIn(text, isOff);
+  return text.flatMap((piece, index) => (none.has(index) ? [] : [isOff(piece) ? turnedOff(piece) : piece]));
+}
+
+/** A text in which a column that the code makes under conditions that all hold for the text is no part that it can lack. */
+function withColumns(text: Text, holding: ReadonlySet<string>): Text {
+  const isSure = new Map<readonly Condition[], boolean>();
+  const sureOf = (only: readonly Condition[], index: number): boolean => {
+    const known = isSure.get(only) ?? (isColumnAt(text, index) && only.every((one) => holding.has(conditionKey(one))));
+    isSure.set(only, known);
+    return known;
+  };
+  return text.map((piece, index) =>
+    piece.only !== undefined && piece.only.length > 0 && sureOf(piece.only, index) ? inWhole(piece) : piece,
+  );
+}
+
+/** Where the part ends that starts at a place of a text. */
+function endOfPart(text: Text, index: number): number {
+  let end = index + 1;
+  while (end < text.length && text[end]?.only === text[index]?.only) end += 1;
+  return end;
+}
+
+/** Whether the part that starts at a place of a text is a column of a list, with or without the comma before it. */
+function isColumnAt(text: Text, index: number): boolean {
+  const part = text.slice(index, endOfPart(text, index));
+  return isLaterColumn(part) || isColumnPart(part);
+}
+
+/**
+ * Where the pieces stand in a text that go with the columns which `isOff` leaves out (`waysInOne`): each column with the
+ * comma before it, and the first ones with the comma of the one that is the first then. Of a list that is left with no
+ * column, the first one stays, as what is off.
+ */
+function columnsIn(text: Text, isOff: (piece: Piece) => boolean): ReadonlySet<number> {
+  const gone = new Set<number>();
+  // The first column of a list that is left out, until another one of the list stays.
+  let first: readonly number[] = [];
+  let end = 0;
+  while (end < text.length) {
+    const index = end;
+    const piece = text[index];
+    end = piece?.only === undefined ? index + 1 : endOfPart(text, index);
+    const part = piece?.only === undefined ? [] : text.slice(index, end);
+    const places = part.map((_, at) => index + at);
+    const isOut = piece !== undefined && isOff(piece);
+    if (isLaterColumn(part)) {
+      for (const at of isOut ? places : first.length > 0 ? [index] : []) gone.add(at);
+      if (!isOut) first = [];
+      continue;
+    }
+    for (const at of first) gone.delete(at);
+    first = isOut && isColumnPart(part) ? places : [];
+    for (const at of first) gone.add(at);
+  }
+  for (const at of first) gone.delete(at);
+  return gone;
+}
+
+/** Whether a part of a text is a column of a list and the comma before it, and nothing else. */
+function isLaterColumn([comma, ...column]: Text): boolean {
+  return comma?.k === 'chars' && comma.text.trim() === ',' && isColumnPart(column);
+}
+
+/** Whether a part of a text is a column of a list, and nothing else. */
+const isColumnPart = (part: Text): boolean => part.length > 0 && isColumn(part.map(inWhole));
 
 /** A part that the code left out. */
 function turnedOff(piece: Piece): Piece {
@@ -3214,9 +3512,28 @@ const heldForm = (piece: Piece): Pick<Piece, 'k' | 'at'> | { readonly k: 'round'
  * items of a form each holds (decision record 0239).
  */
 const formOf = (text: Text, key: string): string =>
-  text.some(isHeld)
-    ? formBy(text, (piece) => (isHeld(piece) ? JSON.stringify({ held: heldForm(piece) }) : pieceKey(piece)))
-    : key;
+  text.some(isOfHeld) ? formBy(text, (piece) => (isOfHeld(piece) ? formKey(piece) : pieceKey(piece))) : key;
+
+/** Whether a piece holds such characters, also in what a loop makes of each item of a list (`Piece.wraps`). */
+const isOfHeld = (piece: Piece): boolean =>
+  isHeld(piece) ||
+  (piece.k === 'hole' &&
+    piece.wraps?.some((wraps) =>
+      ('before' in wraps ? [wraps] : wraps).some(({ before, after }) => before.some(isHeld) || after.some(isHeld)),
+    ) === true);
+
+/** What tells the form of such a piece apart. */
+function formKey(piece: Piece): string {
+  if (piece.k !== 'hole' || piece.wraps === undefined) return JSON.stringify({ held: heldForm(piece) });
+  const formIn = (text: Text): readonly unknown[] => text.map((one) => (isHeld(one) ? { held: heldForm(one) } : one));
+  const formOfWrap = ({ values, before, after, ...rest }: Wrap): unknown => ({
+    ...{ ...rest, isOfSome: values !== undefined, before: formIn(before), after: formIn(after) },
+  });
+  const wraps = piece.wraps.map((wrap) =>
+    'before' in wrap ? formOfWrap(wrap) : [...new Set(wrap.map((one) => JSON.stringify(formOfWrap(one))))],
+  );
+  return JSON.stringify({ ...unconditioned(piece), wraps });
+}
 
 /** The most pieces of what the code makes of one name of a list, with what stands before it, as `, toLabel(name)`. */
 const MOST_OF_ITEM = 8;
@@ -3235,7 +3552,7 @@ function formBy(text: Text, formOfPiece: (piece: Piece) => string | number): str
     };
     for (const piece of pieces) {
       forms.push(formOfPiece(piece));
-      held.push((held.at(-1) ?? 0) + (isHeld(piece) ? 1 : 0));
+      held.push((held.at(-1) ?? 0) + (isOfHeld(piece) ? 1 : 0));
       // What is made of the names of a list, one after another, is of one form however many they are.
       for (let length = 2; length <= MOST_OF_ITEM; length += 1) {
         if (!isSaidAgain(length)) continue;
@@ -3295,7 +3612,7 @@ class Numbered implements Telling {
   private placeOf(piece: Piece): number {
     const known = this.places.get(piece);
     if (known !== undefined) return known;
-    const number = this.numberOf(JSON.stringify({ held: heldForm(piece) }));
+    const number = this.numberOf(formKey(piece));
     this.places.set(piece, number);
     return number;
   }
@@ -3303,7 +3620,7 @@ class Numbered implements Telling {
   readonly keyOf = (text: Text): string => text.map((piece) => this.pieceOf(piece)).join(' ');
 
   readonly formOf = (text: Text, key: string): string =>
-    text.some(isHeld) ? formBy(text, (piece) => (isHeld(piece) ? this.placeOf(piece) : this.pieceOf(piece))) : key;
+    text.some(isOfHeld) ? formBy(text, (piece) => (isOfHeld(piece) ? this.placeOf(piece) : this.pieceOf(piece))) : key;
 }
 
 /**
@@ -3555,9 +3872,16 @@ function folded(texts: readonly Text[]): readonly Text[] {
   const numbersOf = (text: Text): readonly number[] => {
     const made: number[] = [];
     // What a word alone puts beside is what follows it: `', '` before one name is another piece than before another.
-    let after = -1;
+    let after = BLANK;
+    let next: Piece | undefined;
     for (const piece of text.toReversed()) {
       const { joins, number } = readOf(piece);
+      // A comma that nothing follows joins nothing either.
+      if (isWhiteSpace(piece) || (joins === ',' && !isJoined(next))) {
+        made.push(BLANK);
+        continue;
+      }
+      next = piece;
       if (joins !== undefined) {
         made.push(numberOf(`${joins} ${String(after)}`));
         continue;
@@ -3573,7 +3897,7 @@ function folded(texts: readonly Text[]): readonly Text[] {
   const all = texts.map((text, place): Foldable => {
     const own = numbered[place] ?? [];
     // What not every text holds tells most of them apart, and is little of each.
-    const apart = new Set(own.filter((number) => (times.get(number) ?? 0) < texts.length));
+    const apart = new Set(own.filter((number) => number !== BLANK && (times.get(number) ?? 0) < texts.length));
     const isAlone = text.some(isMark);
     return { text, place, numbers: own, apart, isAlone, kept: text, conditions: conditionsOf(text) };
   });
@@ -3805,23 +4129,49 @@ const textOfFolded = ({ text, kept }: Numbers): Text =>
 /** By the number of each piece of a text, which piece of another one it is. */
 type Found = readonly (Piece | undefined)[];
 
-/** Which pieces of a text those of another are, one after the other, or `undefined` where it does not hold them all. */
+/** The number of a piece that says nothing of a query (`Numbers`): what it stands between needs no more of it. */
+const BLANK = -1;
+
+/** Whether a piece of the code holds white space or nothing, as the `' '` of `a != '' ? ', ' + a : ' '`. */
+const isWhiteSpace = (piece: Piece): boolean => piece.k === 'chars' && !isHeld(piece) && piece.text.trim() === '';
+
+/** Whether a comma puts a name before `next`, which is no other comma, no end of a list and not `FROM`. */
+const isJoined = (next: Piece | undefined): boolean =>
+  next !== undefined && (next.k !== 'chars' || !/^\s*(?:,|\)|from\b)/i.test(next.text));
+
+/**
+ * Which pieces of a text those of another are, one after the other, or `undefined` where it does not hold them all. White
+ * space that the other one has alone counts for nothing (decision record 0264).
+ */
 function piecesOf(all: Numbers, some: Numbers): Found | undefined {
   const found = new Array<Piece | undefined>(all.numbers.length).fill(undefined);
   let from = 0;
-  for (let index = 0; index < some.numbers.length; index += 1) {
-    const at = all.numbers.indexOf(some.numbers[index] ?? -1, from);
+  let blank: Piece | undefined;
+  const withBlank = (before: number): void => {
+    const at = blank === undefined ? -1 : all.numbers.indexOf(BLANK, from);
+    if (blank !== undefined && at !== -1 && at < before) found[at] = blank;
+    blank = undefined;
+  };
+  for (const [index, number] of some.numbers.entries()) {
     const piece = some.text[index];
+    if (number === BLANK) {
+      blank = piece;
+      continue;
+    }
+    const at = all.numbers.indexOf(number, from);
     if (at === -1 || piece === undefined) return undefined;
+    withBlank(at);
     found[at] = piece;
     from = at + 1;
   }
+  withBlank(all.numbers.length);
   return found;
 }
 
 /** Which pieces of a text another one has, where that is the text without parts that can be left out of it. */
 function partsWithin(all: Numbers, some: Numbers): Found | undefined {
-  if (some.numbers.length > all.numbers.length) return undefined;
+  const lengthOf = ({ numbers }: Numbers): number => numbers.filter((number) => number !== BLANK).length;
+  if (lengthOf(some) > lengthOf(all)) return undefined;
   const found = piecesOf(all, some);
   if (found === undefined) return undefined;
   let before = '';
@@ -4140,6 +4490,15 @@ function apartOf(apart: readonly Condition[]): (condition: Condition) => boolean
 const isWithin = <T>(values: ReadonlySet<T>, others: ReadonlySet<T>): boolean =>
   values.size <= others.size && [...values].every((value) => others.has(value));
 
+/** Whether a condition holds wherever another one does: it is the same, or asks for one of more values. */
+function isSaidBy(condition: Condition, other: Condition): boolean {
+  if (conditionKey(condition) === conditionKey(other)) return true;
+  if (!condition.is || !other.is || condition.param !== other.param) return false;
+  const [values, others] = [new Set(condition.values), new Set(other.values)];
+  const rest = (one: Condition): string => conditionKey({ ...one, values: [] });
+  return isWithin(others, values) && rest(condition) === rest(other);
+}
+
 /** The most texts of a value among which the lists that another one holds are looked for (`fullest`). */
 const MOST_LISTS = 8 * MOST_TEXTS;
 
@@ -4154,13 +4513,13 @@ function fullest(texts: ReadonlyMap<string, Text>, keyOf: Telling['keyOf']): Rea
   const lists = [...left].flatMap(([key, text]) => {
     if (!text.some(isItem)) return [];
     const { before, items } = partsOf(besideOthers(text) ?? []);
-    if (!items.every(isNameAlone)) return [];
+    if (!items.every(isColumn)) return [];
     return [
       {
         key,
         before: keyOf(before),
         items: new Set(items.map((item) => keyOf(item))),
-        conditions: new Set(conditionsOf(text).map(conditionKey)),
+        conditions: conditionsOf(text),
         isLess: text.some(isFewer),
       },
     ];
@@ -4172,7 +4531,11 @@ function fullest(texts: ReadonlyMap<string, Text>, keyOf: Telling['keyOf']): Rea
     const isHeld =
       (one.isLess && plain.length > 0 && plain.every(holds)) ||
       lists.some(
-        (other) => other !== one && left.has(other.key) && holds(other) && isWithin(other.conditions, one.conditions),
+        (other) =>
+          other !== one &&
+          left.has(other.key) &&
+          holds(other) &&
+          other.conditions.every((condition) => one.conditions.some((own) => isSaidBy(condition, own))),
       );
     if (isHeld) left.delete(one.key);
   }
@@ -4548,10 +4911,10 @@ function paired(first: Texts, second: Texts): Texts {
  * stays, whatever its number.
  */
 export function ofEveryRound(texts: Texts, from: number): Texts {
-  const all = without(texts, (condition) => condition.record === true && condition.param >= from);
-  return all.some((text) => text.some((piece) => isOfLoop(piece, from)))
-    ? distinct(all.map((text) => ofRounds(text, from)))
-    : all;
+  const isOfRounds = (condition: Condition): boolean => condition.record === true && condition.param >= from;
+  return texts.some((text) => text.some((piece) => isOfLoop(piece, from)))
+    ? distinct(texts.map((text) => textWithout(ofRounds(text, from), isOfRounds)))
+    : without(texts, isOfRounds);
 }
 
 /** Whether a piece stands for each item of a list that a loop goes through, whose variable has a number `from` on. */
@@ -4576,13 +4939,15 @@ function ofRounds(text: Text, from: number): Text {
     const { loop, changed, without, wraps = [], ...hole } = piece;
     if (loop === undefined) return item;
     const plain = (pieces: Text): Text => pieces.map((one) => (one === piece ? ITSELF : inWhole(unconditioned(one))));
+    const value = conditionsOf(item).find(({ param, record }) => record === true && param === loop + 0.5);
     const wrap: Wrap = {
+      ...(value === undefined ? {} : { values: value.values }),
       ...(without === undefined ? {} : { without }),
       ...(changed === undefined ? {} : { changed }),
       before: plain(item.slice(0, at)),
       after: plain(item.slice(at + 1)),
     };
-    const isPlain = item.length === 1 && changed === undefined && without === undefined;
+    const isPlain = item.length === 1 && [changed, without, value].every((one) => one === undefined);
     const all = isPlain ? wraps : [...wraps, wrap];
     return [{ ...hole, spread: 'list', ...(all.length === 0 ? {} : { wraps: all }) }];
   };
@@ -5008,7 +5373,9 @@ function usedWith(
       return part.only === undefined ? fill : inPart(fill, part.only);
     });
     const own = text.map((piece, index) => ofCall(piece, partsIn[index] ?? {}));
-    return [{ text: own, fills: filledAt, under: kept, makes }];
+    const none = columnsIn(text, ({ only }) => only !== undefined && parts.get(only)?.off === true);
+    const isIn = (_: unknown, index: number): boolean => !none.has(index);
+    return [{ text: own.filter(isIn), fills: filledAt.filter(isIn), under: kept, makes }];
   };
   const uses = texts.flatMap(useOf);
   const all = new Made();
@@ -5379,7 +5746,7 @@ export function asCalled(
   if (made.length === 0 && left !== undefined) return [left];
   if (!made.some(isFolded)) return made;
   // A part that no call makes is left out of the text (decision record 0255).
-  return made.map((text) => text.map((piece) => (piece.only?.every(isMet) === false ? turnedOff(piece) : piece)));
+  return made.map((text) => withoutParts(text, (only) => !only.every(isMet)));
 }
 
 /** The place of the character `index` of a piece of characters. */
