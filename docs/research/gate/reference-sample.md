@@ -553,6 +553,42 @@ was `[run]`. The places were read beside their code `[read]`:
   to an object that it makes, is read of the object of another member too (a limit of the record).
 - **With the model**, which is how a repository is analysed, the record adds 178 references and takes 131 away.
 
+## Record 0263 (2 January 2027)
+
+Record 0263 reads a class that uses what its object holds again at each use of it. As the draws see the eight
+codebases, without the model of the standard objects, it adds 638 references: 482 of NPSP, 109 of EDA, 36 of PMM and 11
+of Nebula Logger. They are held apart from the draws as those of the records before are, by their hashes in
+[since-the-samples.txt](since-the-samples.txt) `[run]`. It takes 440 away: 398 of those that record 0259 added, 39 of
+record 0261 and 2 of record 0257, whose hashes left the file, and one that the draws hold, listed in
+[since-the-draw.tsv](../phase-3/since-the-draw.tsv) `[run]`. None of them stood in the sample, and the draw is as it was
+`[run]`. The places were read beside their code `[read]`:
+
+- **The one of the draws** is the `possible` read of `DataImport__c` at `BDI_AdditionalObjectService.cls:340` of NPSP.
+  The names of the query are read now, `probable`, and nothing of it is left open.
+- **246 of the 440 stood in one class of NPSP, `BDI_FieldMapping`**, at lines 109, 110, 141 and 143, which reads a
+  field of whatever object its user gives it. What a user gives is read at the user now: 121 references at
+  `BDI_MappingServiceAdvanced.cls:308` and 5 at `BDI_MigrationMappingHelper.cls:81`, each with the object of its own
+  mapping. The others were pairs of no mapping.
+- **55 more are the three queries and the filter of `TDTM_Filter` of EDA**, which every trigger of the package runs on
+  its own object. Each trigger has `possible` references to its own object there now.
+- **The rollups of NPSP** read the query of the summary record at `CRLP_ApiService.cls:206`, 30 references where
+  `CRLP_ApiExecuteRollups.cls:116` had 43. The 13 fewer are fields on the object of another summary. 33 of the class
+  `CRLP_RollupCMT.FilterRule` are gone, which the section on record 0261 names as code that never runs so.
+- **Nine writes of Nebula Logger were wrong and are gone**, at `LogEntryTagHandler_Tests.cls:29` and
+  `LogHandler_Tests.cls:525`: a class of test data inserts the record it was made with, and had the objects of every
+  other test. The ids at `LoggerMockDataCreator.cls:734` stand at the tests that ask for them.
+- **New and right** are, among others, the fields of a household that `HH_Container_LCTRL` reads and updates, the names
+  of a household at `AccountAdapter.cls:285`, `LegacyHouseholds.cls:403` and the services that call them, the records
+  that `UnitOfWork` of NPSP saves, at the members that hand them to it, the objects that the inner classes of
+  `LD_LeadConvertOverride_CTRL` insert, and the fields of three selectors of PMM.
+- **57 of the 206 references at `HH_Container_LCTRL.cls:112` and `:469` and in its test are wrong.** They are fields
+  of an address on `npo02__Household__c`, or of a household on `Account`: a local `Boolean` of no known value chooses
+  the object there, and nothing ties the fields to it (a limit of the record).
+- **Seven of PMM are wrong**: four fields of `Contact` and one of `ServiceDelivery__c` at `Finder.cls:30`, and
+  `DeliveryDate__c` on `Contact` at `SystemAccess.cls:87` and `:119`. The builder of that package keeps a list of other
+  builders, and what those hold is not told apart (a limit of the record).
+- **With the model**, which is how a repository is analysed, the record adds 671 references and takes 466 away.
+
 ## Not done
 
 - **The second reader has not read the 30 references.** Pass mark (3) is met for the reading of the author; the reading
