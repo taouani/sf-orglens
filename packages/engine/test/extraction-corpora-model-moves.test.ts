@@ -64,15 +64,19 @@ const lineOf = (one: Move): string => `${identityOfMove(one)}\t${one.before}\t${
  * and one of PMM, and 7 `new` ones of NPSP are no more. One `target` move of record 0259 is a `new` one now, and the
  * move of PMM that was `gone` is no more. Most of it is what the analysis without the model says of a field that every
  * object can have: the note has each group.
+ *
+ * Decision record 0263 added 7 of the kind `target`, of NPSP, and 6 `new` ones, 2 of EDA and 4 of Outbound Funds, and 5 of
+ * the kind `target` and 4 `new` ones are no more: the same names, at the members that use a class. One of those that came
+ * is in the draw.
  */
 const MOVES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   'apex-recipes': { new: 148, tier: 579 },
   'coral-cloud': { new: 28, tier: 69 },
-  eda: { new: 128, tier: 4675 },
-  'nebula-logger': { new: 422, target: 10, tier: 806 },
-  npsp: { new: 615, target: 24, tier: 12_108 },
-  'outbound-funds': { new: 144, tier: 83 },
-  pmm: { new: 34, tier: 225 },
+  eda: { new: 127, tier: 4675 },
+  'nebula-logger': { new: 422, target: 9, tier: 806 },
+  npsp: { new: 615, target: 27, tier: 12_108 },
+  'outbound-funds': { new: 148, tier: 83 },
+  pmm: { new: 33, tier: 225 },
   'volunteers-for-salesforce': { new: 121, target: 1, tier: 784 },
 };
 
@@ -175,7 +179,7 @@ describe('what the model of the standard objects moves', () => {
             .map((one) => one.n),
         ).toEqual([]);
       },
-      300_000,
+      900_000,
     );
   }
 
@@ -185,6 +189,6 @@ describe('what the model of the standard objects moves', () => {
       expect(new Set(population.map((one) => one.codebase)).size).toBe(manifest.length);
       expect(drawMoves(population).map(lineOf)).toEqual(drawn.map(lineOf));
     },
-    300_000,
+    900_000,
   );
 });

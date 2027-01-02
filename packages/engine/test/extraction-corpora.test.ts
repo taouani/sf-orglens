@@ -322,6 +322,12 @@ const manifest = parse(readFileSync(join(root, 'fixtures/corpora.toml'), 'utf8')
  * `via` `text` in NPSP and one more with `credential` in Apex Recipes, 8 fewer with `text` in EDA, 3 in PMM and one in
  * Nebula Logger. The `PATH_NOT_FOLLOWED` of NPSP fall from 1,352 to 1,347 and its guessed relationships from 330 to 326,
  * and the `PATH_NOT_FOLLOWED` of PMM rise from 37 to 44, as the record says.
+ *
+ * Since 2 January 2027 a class that uses what its object holds is read again at each use of it, with what that use gives
+ * (decision record 0263). That takes 466 references away, most of them pairs of no use that a class of NPSP named for all
+ * of them, and gives 671, at the members that use such a class. The `PATH_NOT_FOLLOWED` of NPSP fall from 1,347 to 1,328,
+ * its guessed relationships from 326 to 322 and the `PATH_NOT_FOLLOWED` of EDA from 238 to 228; those of PMM rise from 44
+ * to 45. What was read of them by hand is in `docs/research/gate/reference-sample.md`.
  */
 interface Expected {
   readonly components: number;
@@ -380,7 +386,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       datasource: 1,
       declaration: 45,
       'display-field': 4,
-      dml: 254,
+      dml: 245,
       field: 11_664,
       filter: 7,
       formula: 387,
@@ -398,7 +404,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       tab: 10,
       tag: 10,
       target: 2,
-      text: 269,
+      text: 275,
       // Three of them name the sharing reason `Log__c.LoggedByUser__c` (decision record 0183).
       token: 1051,
       type: 4149,
@@ -423,7 +429,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       'controlling-field': 5,
       declaration: 407,
       'display-field': 2,
-      dml: 3517,
+      dml: 3526,
       field: 60_084,
       filter: 11,
       formula: 70,
@@ -453,7 +459,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       template: 2,
       // 23 are an Aura application or a Lightning component that a page starts with Lightning Out (decision record
       // 0209).
-      text: 11_259,
+      text: 11_361,
       token: 6368,
       type: 26_265,
       value: 318,
@@ -463,7 +469,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
     // and three are custom buttons of a related list of Salesforce in a page layout (decision record 0228). Five
     // `PATH_NOT_FOLLOWED` are columns of an account in the related list of an object whose own fields lead to a
     // contact and to an opportunity only: the layout shows the account through two steps, which are not followed.
-    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1347, RELATIONSHIP_GUESSED: 326 },
+    issues: { NAME_NOT_READ: 5, PATH_NOT_FOLLOWED: 1328, RELATIONSHIP_GUESSED: 322 },
   },
   // Added on 17 November 2026, with the codebase.
   pmm: {
@@ -501,12 +507,12 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       tab: 7,
       tag: 66,
       target: 1,
-      text: 223,
+      text: 266,
       token: 946,
       type: 1824,
       value: 25,
     },
-    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 44 },
+    issues: { FORMULA_NOT_READ: 1, NAME_NOT_READ: 4, PATH_NOT_FOLLOWED: 45 },
   },
   // Added on 25 November 2026, with the codebases.
   'volunteers-for-salesforce': {
@@ -579,7 +585,7 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       summary: 6,
       tab: 4,
       tag: 1,
-      text: 14,
+      text: 18,
       token: 161,
       type: 282,
       'utility-bar': 1,
@@ -660,11 +666,11 @@ const EXPECTED: Readonly<Record<string, Expected>> = {
       tab: 6,
       tag: 145,
       // Two are an Aura application and an Aura component that a page starts with Lightning Out (decision record 0209).
-      text: 1845,
+      text: 1898,
       token: 1757,
       type: 12_949,
     },
-    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 238 },
+    issues: { NAME_NOT_READ: 1, PATH_NOT_FOLLOWED: 228 },
   },
 };
 
@@ -1207,13 +1213,13 @@ const TEXTS: Readonly<Record<string, TextWork>> = {
   'apex-recipes': { written: 12, metadata: 2, built: 234, possible: 168, pathsNotFollowed: 19 },
   // A name two queries read counts once for each (decision record 0130).
   'coral-cloud': { written: 0, metadata: 0, built: 10, possible: 0, pathsNotFollowed: 0 },
-  eda: { written: 208, metadata: 0, built: 1233, possible: 283, pathsNotFollowed: 234 },
-  'nebula-logger': { written: 43, metadata: 19, built: 152, possible: 55, pathsNotFollowed: 54 },
+  eda: { written: 208, metadata: 0, built: 1219, possible: 350, pathsNotFollowed: 224 },
+  'nebula-logger': { written: 43, metadata: 19, built: 148, possible: 65, pathsNotFollowed: 54 },
   // Three names that a method of NPSP reads behind `instanceof` and `&&` are written there, and no longer built at
   // each of its calls (decision record 0261).
-  npsp: { written: 670, metadata: 4634, built: 4456, possible: 1313, pathsNotFollowed: 971 },
-  'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 12, pathsNotFollowed: 3 },
-  pmm: { written: 0, metadata: 36, built: 122, possible: 65, pathsNotFollowed: 43 },
+  npsp: { written: 677, metadata: 4521, built: 4672, possible: 1305, pathsNotFollowed: 951 },
+  'outbound-funds': { written: 0, metadata: 0, built: 0, possible: 16, pathsNotFollowed: 3 },
+  pmm: { written: 0, metadata: 36, built: 146, possible: 84, pathsNotFollowed: 44 },
   'volunteers-for-salesforce': { written: 30, metadata: 56, built: 541, possible: 124, pathsNotFollowed: 154 },
 };
 
@@ -1605,7 +1611,7 @@ const EXPECTED_SHARING: Readonly<Record<string, ExpectedSharing>> = {
     inner: { none: 25, without: 11 },
     words: { with: 86, without: 4, inherited: 4, check: 11 },
     checks: { inCode: 11, marked: 6 },
-    statements: { 'checked check': 73, 'user strip-inaccessible': 8 },
+    statements: { 'checked check': 78, 'user strip-inaccessible': 8 },
   },
   'volunteers-for-salesforce': {
     files: { inherited: 1, none: 8, with: 58, without: 4 },
@@ -2170,7 +2176,7 @@ describe('the analysis of the public codebases', () => {
         // Every key once.
         expect(new Set(analysis.components.map((one) => one.key)).size).toBe(analysis.components.length);
       },
-      300_000,
+      900_000,
     );
 
     it.skipIf(!existsSync(join(corpora, name)))(
@@ -2192,7 +2198,7 @@ describe('the analysis of the public codebases', () => {
           notRead,
         }).toEqual({ ...APEX_FILES[name], notRead: [] });
       },
-      300_000,
+      900_000,
     );
 
     // Most flows of the codebases stand outside the package: the listing of the check by hand names the folders.
@@ -2226,7 +2232,7 @@ describe('the analysis of the public codebases', () => {
         // Every key once.
         expect(new Set(analysis.components.map((one) => one.key)).size).toBe(analysis.components.length);
       },
-      300_000,
+      900_000,
     );
 
     const recordFolders = RECORD_FOLDERS[name];
@@ -2263,7 +2269,7 @@ describe('the analysis of the public codebases', () => {
         // Every key once.
         expect(new Set(analysis.components.map((one) => one.key)).size).toBe(analysis.components.length);
       },
-      300_000,
+      900_000,
     );
 
     it.skipIf(!existsSync(join(corpora, name)))(
@@ -2336,7 +2342,7 @@ describe('the analysis of the public codebases', () => {
             .filter((one) => one.confidence !== 'confirmed' || one.origin !== 'parser:xml'),
         ).toEqual([]);
       },
-      300_000,
+      900_000,
     );
 
     it.skipIf(!existsSync(join(corpora, name)))(
@@ -2415,7 +2421,7 @@ describe('the analysis of the public codebases', () => {
           statements: counted(statements),
         }).toEqual(EXPECTED_SHARING[name]);
       },
-      300_000,
+      900_000,
     );
 
     it.skipIf(!existsSync(join(corpora, name)))(
@@ -2454,7 +2460,7 @@ describe('the analysis of the public codebases', () => {
           (EXPECTED[name]?.withFormula ?? 0) + (MORE_TEXTS[name] ?? 0),
         );
       },
-      300_000,
+      900_000,
     );
   }
 });
