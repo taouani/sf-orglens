@@ -245,6 +245,7 @@ import {
   isFollowed,
   isGivenByNone,
   isOfNothing,
+  isOfOneRecord,
   isOfSomeRecord,
   samePlace,
   withoutGiver,
@@ -11691,7 +11692,7 @@ class Resolver implements ApexResolver {
       all.map(([first, text]) => {
         const [object, field] = [nameIn(first), nameIn(text)];
         return 'name' in object && 'name' in field && isHeldByObject(first) && isHeldByObject(text)
-          ? [{ object: object.name.text, name: field.name.text, isHere: isWrittenHere(text) }]
+          ? [{ object: object.name.text, name: field.name.text, pair: [first, text] as const }]
           : [];
       }),
     );
@@ -11749,24 +11750,26 @@ class Resolver implements ApexResolver {
    * one: nothing says which of several it holds, so a name that its object lacks is the one that code gives for another
    * one, where the object has those of another text, and where an object of another text has it or the method that is
    * called chooses it, for any object it is made for (decision record 0263). A name that the member itself gives the one
-   * object it names is told as one that the object lacks. `uses` are the names of each text, with the object it names
-   * and whether the member writes the name (`isHere`).
+   * object it names is told as one that the object lacks. `uses` are the names of each text, with the object it
+   * names and the texts of both (`pair`). Where one record of custom metadata names both, only a description of the
+   * object says that it lacks the field: the files of a repository do not name every field of it.
    */
-  private notHeld<T extends { readonly object: string; readonly name: string; readonly isHere: boolean }>(
+  private notHeld<T extends { readonly object: string; readonly name: string; readonly pair: readonly [Text, Text] }>(
     uses: readonly (readonly T[])[],
   ): readonly (readonly T[])[] {
     const objects = new Map(uses.flat().map(({ object }) => [foldName(object), object]));
-    const isOfOne = objects.size < 2 && uses.every((names) => names.every(({ isHere }) => isHere));
+    const isOfOne = objects.size < 2 && uses.every((names) => names.every(({ pair }) => isWrittenHere(pair[1])));
     if (this.context.replay === undefined || isOfOne) return uses.map(() => []);
     const isKnown = ({ object, name }: T): boolean => this.isNameOf(object, name);
     const having = new Set(
       uses.flatMap((names) => (names.every(isKnown) ? names.map(({ object }) => foldName(object)) : [])),
     );
-    const isOfAnother = ({ name, isHere }: T): boolean =>
+    const isOfAnother = ({ name, pair }: T): boolean =>
       [...objects.values()].some((one) => this.isNameOf(one, name)) ||
-      (!isHere && (this.schema.isFieldName(foldName(name)) || isGivenToSome(name)));
+      (!isWrittenHere(pair[1]) && (this.schema.isFieldName(foldName(name)) || isGivenToSome(name)));
+    const isTied = ({ object, pair }: T): boolean => !this.schema.described(object) && isOfOneRecord(pair);
     return uses.map((names) =>
-      names.filter((one) => having.has(foldName(one.object)) && !isKnown(one) && isOfAnother(one)),
+      names.filter((one) => having.has(foldName(one.object)) && !isKnown(one) && isOfAnother(one) && !isTied(one)),
     );
   }
 
@@ -13109,7 +13112,7 @@ class Resolver implements ApexResolver {
     const notHeld = this.notHeld(
       parsed.map(({ pairs }) =>
         pairs.flatMap(({ object, name, pair }) =>
-          pair.every(isHeldByObject) ? [{ object, name: name.text, at: name.at, isHere: isWrittenHere(pair[1]) }] : [],
+          pair.every(isHeldByObject) ? [{ object, name: name.text, at: name.at, pair }] : [],
         ),
       ),
     );

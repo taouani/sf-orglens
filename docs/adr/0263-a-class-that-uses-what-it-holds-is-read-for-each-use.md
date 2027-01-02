@@ -94,8 +94,10 @@ place, with what that object holds there, and the caller reports it.**
    another text.
 9. **What goes together.** What ties two variables of an object, as the record of custom metadata that both are of, goes
    to the call with them. Of an object that holds one of several objects and one of several fields, which nothing ties,
-   a field that its object lacks is that of the object that has it. And each of the places that give a text is kept, up
-   to 4,096 of them, where 256 were kept before: beyond them, objects are told apart no more.
+   a field that its object lacks is that of the object that has it. Where one record of custom metadata names both, only
+   a description of the object by its org says so: no file of a repository names `RecordTypeId` on `Opportunity`, and the
+   field stays with the object. And each of the places that give a text is kept, up to 4,096 of them, where 256 were
+   kept before: beyond them, objects are told apart no more.
 10. **What is not known** is said where it stands: a part that the use gives and does not know, at the use, and one that
     the method does not know whatever a use gives, in the method, once.
 11. **An object that a method makes for each call.** `Spool.of('Swatch__c')`, a method of another object that makes one

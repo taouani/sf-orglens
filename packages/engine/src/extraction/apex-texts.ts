@@ -2016,6 +2016,22 @@ export function isOfSomeRecord([first, second]: readonly [Text, Text]): boolean 
 }
 
 /**
+ * Whether one record of custom metadata, or one of the same few, gives both texts of a pair: the code reads them on one
+ * variable that holds a record.
+ */
+export function isOfOneRecord([first, second]: readonly [Text, Text]): boolean {
+  const isOfRecord = (one: Condition): boolean =>
+    one.record === true && one.is && !isOfOneObject(one) && !isPlace(one) && !isOfCalls(one);
+  const records = ownConditionsOf(first).filter(isOfRecord);
+  return ownConditionsOf(second).some((one) => {
+    const names = isOfRecord(one) ? one.values.map(lower) : [];
+    return records.some(
+      ({ param, values }) => param === one.param && values.some((name) => names.includes(lower(name))),
+    );
+  });
+}
+
+/**
  * Whether only the second of two texts, the name of an object and that of a field, is what another member gives the object
  * of a use (`Piece.byOther`).
  */

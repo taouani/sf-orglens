@@ -252,6 +252,41 @@ describe('what many uses give a variable of their objects', () => {
     const all = ['swatch', 'swatch.brim', 'swatch.red', 'tile', 'tile.brim', 'tile.red'];
     expect(namedBy([go], { Spool: SPOOL })).toEqual({ go: all });
   });
+
+  it('is of the object that one record of custom metadata names beside it, where no file says that it has it', () => {
+    const source = new ApexSource();
+    source.object('Swatch__c', '<label>Label</label>');
+    source.field('Swatch__c', 'Red__c', '<type>Text</type>');
+    source.field('Case', 'Blue__c', '<type>Text</type>');
+    source.object('Tint_Rule__mdt', '<label>Label</label>');
+    for (const field of ['Of__c', 'Aim__c']) source.field('Tint_Rule__mdt', field, '<type>Text</type>');
+    source.metadataRecord('Tint_Rule', 'Warm', { Of__c: 'Swatch__c', Aim__c: 'Red__c' });
+    source.metadataRecord('Tint_Rule', 'Mild', { Of__c: 'Case', Aim__c: 'Blue__c' });
+    // No file of a repository names this field on a standard object, and every custom object has it.
+    source.metadataRecord('Tint_Rule', 'Bare', { Of__c: 'Case', Aim__c: 'RecordTypeId' });
+    const each = 'for (Tint_Rule__mdt rule : [SELECT Of__c, Aim__c FROM Tint_Rule__mdt])';
+    const go = `static void go() { ${each} { new Hue().of(rule).run(); } }`;
+    const hue = classOf(
+      'Hue',
+      'String chosen; String rim;',
+      'public Hue of(Tint_Rule__mdt rule) { chosen = rule.Of__c; rim = rule.Aim__c; return this; }',
+      "public void run() { Database.query('SELECT ' + rim + ' FROM ' + chosen); }",
+    );
+    source.apexClass('Hue', [...hue, ''].join('\n'));
+    source.apexClass('Sorter', [...classOf('Sorter', go), ''].join('\n'));
+    const { components } = analyseSource(source.tree, source.listed, { apex: reader, duplicates: [] });
+    const named = components
+      .flatMap(({ references }) => references)
+      .filter(({ attrs }) => attrs?.['via'] === 'text')
+      .map(({ to, toNameRaw }) => to ?? toNameRaw);
+    expect([...new Set(named)].sort()).toEqual([
+      'CustomField:case.blue__c',
+      'CustomField:case.recordtypeid',
+      'CustomField:swatch__c.red__c',
+      'CustomObject:case',
+      'CustomObject:swatch__c',
+    ]);
+  });
 });
 
 describe('a part of such a query that a use can leave out', () => {
